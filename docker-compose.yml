@@ -1,0 +1,18 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: fbqa
+      POSTGRES_PASSWORD: fbqa
+      POSTGRES_DB: fbqa
+    ports:
+      - "5433:5432"   # 5433 on the host, so it does not clash with a local Postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fbqa"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  pgdata:

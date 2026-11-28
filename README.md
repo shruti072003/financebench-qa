@@ -1,0 +1,56 @@
+# financebench-qa
+
+Question answering over SEC filings (10-K, 10-Q, 8-K, earnings releases), with an
+evaluation harness that measures how often the answers are right.
+
+The goal is not only to answer questions. The goal is to **prove how well it works**,
+with numbers: correctness, citation precision, refusals, injection resistance, cost
+and latency, each with a confidence interval, and how each design change moves them.
+
+Results are in [RESULTS.md](RESULTS.md).
+
+## Data
+
+- [FinanceBench](https://huggingface.co/datasets/PatronusAI/financebench) open sample:
+  150 questions over 84 public filings (12,013 pages), with reference answers and
+  the evidence page for each answer.
+  - 50 questions are "metrics-generated", 50 "domain-relevant" and 50 "novel-generated".
+  - Evidence page numbers are 0-indexed. This was checked against PyMuPDF text:
+    171 of 189 passages match the page exactly; the other 18 also point to the
+    right page, with small text-extraction differences.
+- Planned: 40 unanswerable questions and 20 documents with planted prompt injections.
+
+## Quick start
+
+```bash
+uv sync                                         # Python 3.12 environment
+docker compose up -d --wait                     # Postgres 17 + pgvector on port 5433
+uv run python -m fbqa.data download             # questions + 84 PDFs (158 MB)
+uv run python -m fbqa.ingest.build_index        # parse, chunk, embed (about 25 min on an M4)
+uv run python -m fbqa.evals.retrieval_eval      # free: retrieval recall@k
+cp .env.example .env                            # add ANTHROPIC_API_KEY
+uv run python -m fbqa.evals.run --name naive --limit 5   # smoke test (a few cents)
+uv run python -m fbqa.evals.run --name naive --runs 3    # full eval
+uv run pytest                                   # unit tests, no network
+```
+
+## How it works (week 1 baseline)
+
+```
+PDF ─► PyMuPDF text per page ─► 1,000-char chunks (never cross a page) ─► bge-base embeddings ─► Postgres/pgvector
+question ─► embed ─► top-8 chunks by cosine similarity ─► Claude (JSON: answer, reasoning, cited excerpt ids, answerable)
+         ─► scorer: ±1% code check for number answers, LLM judge for sentence answers, citation precision vs evidence pages
+```
+
+## Layout
+
+| Path | Purpose |
+|---|---|
+| `src/fbqa/data.py` | Load questions, download PDFs |
+| `src/fbqa/ingest/` | PDF to page-tagged chunks, build the index |
+| `src/fbqa/retrieval/` | Embeddings and search |
+| `src/fbqa/agent/` | Answer generation (week 1: one retrieval + one call) |
+| `src/fbqa/evals/` | Runner, scorer, ±1% numeric check, LLM judge, bootstrap CIs |
+| `src/fbqa/guards/`, `distill/`, `monitor/` | Later weeks |
+| `runs/` | One folder per eval run (git-ignored) |
+| `tests/` | Unit tests; the pipeline test uses a fake LLM |

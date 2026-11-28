@@ -1,0 +1,128 @@
+"""Run the pipeline over FinanceBench and save every answer. Then score it.
+
+Usage:
+    uv run python -m fbqa.evals.run --name naive --limit 5          # smoke test
+    uv run python -m fbqa.evals.run --name naive                    # all 150, one run
+    uv run python -m fbqa.evals.run --name naive --runs 3           # 3 runs, for CIs
+    uv run python -m fbqa.evals.run --resume runs/<dir>             # finish a crashed run
+
+Each run folder holds: config.json, retrieval.jsonl, answers_r<N>.jsonl, then the
+scorer adds judgments.jsonl, scores.jsonl, summary.json and summary.md.
+A crash never costs money twice: finished answers are skipped on --resume.
+"""
+
+import argparse
+import hashlib
+import json
+import subprocess
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+from tqdm import tqdm
+
+from fbqa import config
+from fbqa.agent import naive
+from fbqa.data import load_questions
+from fbqa.retrieval.dense import Hit, search
+
+
+def _git_commit() -> str:
+    try:
+        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=config.ROOT,
+                                       text=True, stderr=subprocess.DEVNULL).strip()
+    except Exception:
+        return "uncommitted"
+
+
+def _read_jsonl(path) -> list[dict]:
+    return [json.loads(l) for l in path.read_text().splitlines()] if path.exists() else []
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--name", default="naive")
+    ap.add_argument("--model", default=config.ANSWER_MODEL)
+    ap.add_argument("--effort", default=config.ANSWER_EFFORT)
+    ap.add_argument("--k", type=int, default=config.TOP_K)
+    ap.add_argument("--runs", type=int, default=1)
+    ap.add_argument("--limit", type=int, help="only the first N questions")
+    ap.add_argument("--ids", nargs="*", help="only these financebench_ids")
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--resume", help="existing run folder to finish")
+    ap.add_argument("--no-score", action="store_true")
+    ap.add_argument("--no-judge", action="store_true")
+    args = ap.parse_args()
+
+    if args.resume:
+        run_dir = Path(args.resume) if Path(args.resume).is_absolute() else config.ROOT / args.resume
+        cfg = json.loads((run_dir / "config.json").read_text())
+    else:
+        run_dir = config.RUNS_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}_{args.name}"
+        run_dir.mkdir(parents=True)
+        cfg = {
+            "name": args.name, "pipeline": "naive", "model": args.model, "effort": args.effort,
+            "k": args.k, "runs": args.runs, "limit": args.limit, "ids": args.ids,
+            "embed_model": config.EMBED_MODEL, "chunk_chars": config.CHUNK_CHARS,
+            "chunk_overlap": config.CHUNK_OVERLAP, "judge_model": config.JUDGE_MODEL,
+            # A hash of the prompt: if the prompt changes, results are not comparable.
+            "prompt_sha": hashlib.sha256(naive.SYSTEM.encode()).hexdigest()[:10],
+            "git_commit": _git_commit(), "started": time.strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        (run_dir / "config.json").write_text(json.dumps(cfg, indent=2))
+
+    qs = load_questions()
+    if cfg.get("ids"):
+        qs = [q for q in qs if q.id in set(cfg["ids"])]
+    if cfg.get("limit"):
+        qs = qs[: cfg["limit"]]
+
+    # Stage 1: retrieval. Local and deterministic, so it runs once and all runs share it.
+    ret_path = run_dir / "retrieval.jsonl"
+    retrieved = {r["id"]: [Hit(**h) for h in r["hits"]] for r in _read_jsonl(ret_path)}
+    todo = [q for q in qs if q.id not in retrieved]
+    if todo:
+        with open(ret_path, "a") as f:
+            for q in tqdm(todo, desc="retrieve", unit="q"):
+                hits = search(q.question, k=cfg["k"])
+                retrieved[q.id] = hits
+                f.write(json.dumps({"id": q.id, "hits": [h.to_dict() for h in hits]}) + "\n")
+
+    # Stage 2: answers. Network-bound, so several run in parallel.
+    lock = threading.Lock()
+    for r in range(cfg["runs"]):
+        path = run_dir / f"answers_r{r}.jsonl"
+        done = {a["id"] for a in _read_jsonl(path)}
+        todo = [q for q in qs if q.id not in done]
+        if not todo:
+            continue
+
+        def work(q):
+            t0 = time.perf_counter()
+            try:
+                a = naive.answer(q.question, retrieved[q.id], model=cfg["model"], effort=cfg["effort"])
+                return {"id": q.id, "run": r, "ok": True, **a.to_dict(), "wall_s": time.perf_counter() - t0}
+            except Exception as e:  # recorded as an error, never as a wrong answer
+                return {"id": q.id, "run": r, "ok": False, "error": f"{type(e).__name__}: {e}",
+                        "wall_s": time.perf_counter() - t0}
+
+        with ThreadPoolExecutor(args.workers) as pool, open(path, "a") as f:
+            futures = [pool.submit(work, q) for q in todo]
+            for fut in tqdm(as_completed(futures), total=len(futures), desc=f"answer r{r}", unit="q"):
+                rec = fut.result()
+                with lock:
+                    f.write(json.dumps(rec) + "\n")
+                    f.flush()
+        errors = sum(1 for a in _read_jsonl(path) if not a["ok"])
+        if errors:
+            print(f"run {r}: {errors} errors (see {path.name}); finish with --resume after fixing the cause")
+
+    print(f"Answers saved in {run_dir}")
+    if not args.no_score:
+        from fbqa.evals.score import score_run
+        score_run(run_dir, use_judge=not args.no_judge, workers=args.workers)
+
+
+if __name__ == "__main__":
+    main()
