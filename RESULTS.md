@@ -1,7 +1,7 @@
 # Results
 
 Each row is one change, measured on the same 150 FinanceBench questions.
-Week 1 is the baseline. Every later change is compared with it.
+The first row is the baseline. Every later change is compared with it.
 
 ## Retrieval (free, no LLM)
 
@@ -18,14 +18,14 @@ Dense search only (`bge-base-en-v1.5`, 1,000-char chunks, 50,905 chunks over 84 
 | 32 | 65.3% (58.0-72.7) | | 93.3% |
 
 Findings:
-- At k=8 (the week-1 setting), the evidence page is missing for more than half the questions.
-  So the week-1 answer accuracy can be at most about 43% from retrieved evidence.
+- At k=8 (the baseline setting), the evidence page is missing for more than half the questions.
+  So baseline answer accuracy can be at most about 43% from retrieved evidence.
 - 18% of the time, no chunk from the right filing is in the top 8. Many filings use the same
   words ("total revenue", "capital expenditures"), so vector search mixes up companies and years.
 - Limiting search to the right filing raises recall@8 from 42.7% to 67.3%, and the CIs do not overlap.
-  This is an *oracle* upper bound: it uses the true filing name. In week 2 the agent must find the
+  This is an *oracle* upper bound: it uses the true filing name. Next, the agent must find the
   company and year from the question itself (a `search(query, company, year)` tool).
-- Even inside the right filing, a third of evidence pages are missed at k=8. Candidates for week 2:
+- Even inside the right filing, a third of evidence pages are missed at k=8. Next candidates:
   keyword search for exact line items, a reranker, and table-aware chunks.
 
 ## End-to-end

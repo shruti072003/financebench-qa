@@ -1,4 +1,4 @@
-"""Week-1 baseline: retrieve once, answer once, cite excerpt ids.
+"""Baseline: retrieve once, answer once, cite excerpt ids.
 
 This is not yet an agent (no tool loop). It is the floor every later change must beat.
 """

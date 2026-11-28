@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS chunks (
     chunk_index int  NOT NULL,          -- position of the chunk on its page
     text        text NOT NULL,
     embedding   vector({config.EMBED_DIM}),
-    -- Keyword index for week 2 (hybrid search). Postgres keeps it up to date.
+    -- Keyword index for hybrid search. Postgres keeps it up to date.
     tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', text)) STORED
 );
 

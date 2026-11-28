@@ -1,7 +1,7 @@
 """LLM-as-judge for answers that are sentences, not single numbers.
 
-A judge is itself a model, so it can be wrong. Week 3 checks it against 100 hand labels
-(Cohen's kappa). Week 1 already gets a free check: on numeric questions we compare the
+A judge is itself a model, so it can be wrong. It will be checked against 100 hand labels
+(Cohen's kappa). Meanwhile there is a free check: on numeric questions we compare the
 judge's verdict with the deterministic ±1% verdict and report the agreement.
 """
 

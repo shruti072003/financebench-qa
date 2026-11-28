@@ -34,7 +34,7 @@ uv run python -m fbqa.evals.run --name naive --runs 3    # full eval
 uv run pytest                                   # unit tests, no network
 ```
 
-## How it works (week 1 baseline)
+## How it works (baseline)
 
 ```
 PDF ─► PyMuPDF text per page ─► 1,000-char chunks (never cross a page) ─► bge-base embeddings ─► Postgres/pgvector
@@ -49,8 +49,8 @@ question ─► embed ─► top-8 chunks by cosine similarity ─► Claude (JS
 | `src/fbqa/data.py` | Load questions, download PDFs |
 | `src/fbqa/ingest/` | PDF to page-tagged chunks, build the index |
 | `src/fbqa/retrieval/` | Embeddings and search |
-| `src/fbqa/agent/` | Answer generation (week 1: one retrieval + one call) |
+| `src/fbqa/agent/` | Answer generation (baseline: one retrieval + one call) |
 | `src/fbqa/evals/` | Runner, scorer, ±1% numeric check, LLM judge, bootstrap CIs |
-| `src/fbqa/guards/`, `distill/`, `monitor/` | Later weeks |
+| `src/fbqa/guards/`, `distill/`, `monitor/` | Planned: injection defenses, distillation, monitoring |
 | `runs/` | One folder per eval run (git-ignored) |
 | `tests/` | Unit tests; the pipeline test uses a fake LLM |

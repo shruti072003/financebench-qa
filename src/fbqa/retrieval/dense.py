@@ -1,7 +1,7 @@
-"""Week-1 retrieval: vector search only, over ALL documents (a "shared store").
+"""Baseline retrieval: vector search only, over ALL documents (a "shared store").
 
 The question names a company and a year, but this baseline ignores that on purpose.
-So it can return pages from the wrong company. Week 2 measures how much a metadata
+So it can return pages from the wrong company. The next step measures how much a metadata
 filter and keyword search fix that.
 """
 
