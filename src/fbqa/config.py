@@ -27,6 +27,7 @@ EMBED_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 CHUNK_CHARS = int(os.getenv("CHUNK_CHARS", "1000"))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "150"))
 TOP_K = int(os.getenv("TOP_K", "8"))
+RERANK_MODEL = os.getenv("RERANK_MODEL", "BAAI/bge-reranker-v2-m3")
 
 # Models. The provider is chosen from the model name: "gpt-..." -> OpenAI, "claude-..." -> Anthropic.
 ANSWER_MODEL = os.getenv("ANSWER_MODEL", "gpt-5.6-luna")

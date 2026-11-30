@@ -28,6 +28,41 @@ Findings:
 - Even inside the right filing, a third of evidence pages are missed at k=8. Next candidates:
   keyword search for exact line items, a reranker, and table-aware chunks.
 
+## Retrieval variants tested inside the routed filings (free, no LLM)
+
+Same router picks as the "+ Router" run (reused from its saved retrieval.jsonl), so only the
+search method changes. Recall@k = evidence page among the top k chunks. Change = paired bootstrap
+vs dense, 95% CI.
+
+| Retrieval | recall@1 | recall@4 | recall@8 | recall@16 | Change in recall@8 vs dense | Gained / lost | Time per query |
+|---|---|---|---|---|---|---|---|
+| **Dense (bge-base) - kept** | 29.3% | 53.3% | **62.7%** | 69.3% | | | 33 ms |
+| Postgres full-text | 10.7% | 26.0% | 36.7% | 47.3% | -26.0 pts (-34.7 to -17.3) | 9 / 48 | 13 ms |
+| BM25 | 16.0% | 24.0% | 30.7% | 41.3% | -32.0 pts (-40.0 to -24.0) | 3 / 51 | <1 ms |
+| Dense + Postgres full-text (RRF) | 26.7% | 43.3% | 52.7% | 65.3% | -10.0 pts (-16.7 to -3.3) | 7 / 22 | 50 ms |
+| Dense + BM25 (RRF) | 24.0% | 40.7% | 44.7% | 58.0% | -18.0 pts (-24.7 to -12.0) | 1 / 28 | 35 ms |
+| Dense + reranker (bge-reranker-v2-m3, 50 candidates) | 32.0% | 56.0% | 61.3% | 72.0% | -1.3 pts (-8.0 to +5.3) | 12 / 14 | 8.7 s |
+| Dense + BM25 (RRF) + reranker | 32.0% | 56.7% | 62.7% | 70.7% | +0.0 pts (-6.7 to +6.7) | 12 / 12 | 9.4 s |
+
+None of these beat dense search, so none went to an end-to-end (paid) run. Why:
+- **The questions carry boilerplate.** Many FinanceBench questions start with text such as "Assume
+  that you are a public equities analyst. Answer ... by relying on the details shown in the cash
+  flow statement." For the 3M capex question, the rarest query words, which BM25 weights highest,
+  were "relying", "question", "usd", "shown", "details" and "response". Postgres ranking has no
+  idf at all, so common words such as "million" and "3m" dominate instead. Either way the
+  ranking follows words that say nothing about the answer.
+- **PDF text extraction breaks words.** PyMuPDF output contains splits such as "Cash Flow s" and
+  "LIQUIDI TY". Exact-word search cannot match them; embeddings are more tolerant.
+- **The reranker reshuffles but does not improve.** It gains about as many questions as it loses,
+  and it adds about 9 s per question on an M4 Mac. Statement pages are mostly numbers, which gives
+  a text relevance model little to work with.
+- **Hybrid search is not a free win.** RRF gives the weak list the same vote as the strong one,
+  so a weak keyword list pushes good dense results out of the top 8.
+
+What could make keyword search useful here (not yet tested): search with a rewritten query that
+names the line items (for example "purchases of property, plant and equipment") instead of the raw
+question, and cleaner table text from a layout-aware parser.
+
 ## End-to-end
 
 Answers by `gpt-5.6-luna` (reasoning effort medium), judged by `gpt-5.6-terra`; the router is also
@@ -113,6 +148,7 @@ the page-level metrics are lower bounds.
 
 Next experiments:
 - Let the router pick both the 10-K and the Q4 earnings release when a question is about a fiscal year.
-- Keyword search fused with vector search (reciprocal rank fusion), then a cross-encoder reranker,
-  for the 37% of questions whose evidence page is still not retrieved.
+- For the 37% of questions whose evidence page is still not retrieved: keyword search and a reranker
+  did not help (see the retrieval variants table). Candidates now are query rewriting, a
+  layout-aware table parser, and an agent that can search several times and open pages.
 - Three runs of the best configuration, and a stronger answer model, for the final comparison.
