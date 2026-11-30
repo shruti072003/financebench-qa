@@ -30,6 +30,8 @@ def test_non_numeric_reference_goes_to_judge(ref):
     ("65.4%", "0.654"),                            # percent vs fraction
     ("-3.7", "a decline of 3.7 points"),           # sign leniency (documented)
     ("0", "0"),
+    ("-0.02", "-1.53%"),                           # rounds to the reference's 2 decimals
+    ("0.01", "ROA was 1.42%"),
 ])
 def test_numeric_match_true(ref, cand):
     assert numeric_match(ref, cand) is True
@@ -41,6 +43,8 @@ def test_numeric_match_true(ref, cand):
     ("0", "0.5"),
     ("$1577.00", "The filing does not say"),
     ("2018", "FY2017"),
+    ("$0.40", "$0.389 billion"),                   # 0.389 rounds to 0.39, not 0.40
+    ("0", "0.4"),                                  # whole-number reference: no rounding rule
 ])
 def test_numeric_match_false(ref, cand):
     assert numeric_match(ref, cand) is False

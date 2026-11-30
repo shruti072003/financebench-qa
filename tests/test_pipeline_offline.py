@@ -63,3 +63,19 @@ def test_score_run_without_judge(tmp_path):
     assert s["citation_precision"]["mean"] == 1.0
     assert s["retrieval_page_hit"] == 1.0
     assert (tmp_path / "summary.md").exists()
+
+
+def test_expand_to_pages_dedupes_and_keeps_rank(monkeypatch):
+    from fbqa.retrieval import dense
+
+    class FakeConn:
+        def execute(self, sql, params):
+            class R:
+                def fetchall(self_inner):
+                    return [("D", 3, "FULL PAGE 3"), ("D", 5, "FULL PAGE 5")]
+            return R()
+
+    monkeypatch.setattr(dense, "_db", lambda: FakeConn())
+    hits = [Hit(1, "D", 5, "chunk a", 0.9), Hit(2, "D", 3, "chunk b", 0.8), Hit(3, "D", 5, "chunk c", 0.7)]
+    out = dense.expand_to_pages(hits)
+    assert [(h.page, h.text, h.score) for h in out] == [(5, "FULL PAGE 5", 0.9), (3, "FULL PAGE 3", 0.8)]

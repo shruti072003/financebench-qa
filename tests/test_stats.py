@@ -27,3 +27,15 @@ def test_multiple_runs_average_per_question():
     runs = [[1, 0, 1], [1, 1, 1]]  # question 2 is right in one of two runs
     mean, _, _ = bootstrap_ci(runs)
     assert math.isclose(mean, (1 + 0.5 + 1) / 3)
+
+
+def test_paired_diff_is_narrower_than_unpaired_when_questions_share_difficulty():
+    from fbqa.evals.stats import paired_bootstrap_diff
+    rng = np.random.default_rng(0)
+    easy = rng.integers(0, 2, 150)            # shared question difficulty
+    a = easy.copy()
+    b = easy.copy(); b[:15] = 1               # b fixes some questions
+    d, lo, hi = paired_bootstrap_diff(a, b)
+    assert d > 0 and lo > 0                   # paired test sees a real gain
+    _, alo, ahi = bootstrap_ci(a)
+    assert (hi - lo) < (ahi - alo)

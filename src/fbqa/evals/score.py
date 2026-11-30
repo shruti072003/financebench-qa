@@ -166,6 +166,7 @@ def summarize(rows: list[dict], cfg: dict, n_judge_errors: int = 0) -> dict:
     judge_cost = sum(r.get("judge_cost", 0) or 0 for r in ok)
     return {
         "name": cfg["name"], "model": cfg["model"], "effort": cfg["effort"], "k": cfg["k"],
+        "expand": cfg.get("expand", "none"),
         "n_questions": n_q, "n_runs": n_runs,
         "n_errors": sum(1 for r in rows if not r["ok"]), "n_judge_errors": n_judge_errors,
         "n_unscored": sum(1 for r in ok if r["method"] == "unscored"),
@@ -205,7 +206,7 @@ def _ci(d) -> str:
 
 def to_markdown(s: dict) -> str:
     lines = [
-        f'## {s["name"]}: {s["model"]} (effort {s["effort"]}, k={s["k"]})',
+        f'## {s["name"]}: {s["model"]} (effort {s["effort"]}, k={s["k"]}, expand={s.get("expand", "none")})',
         "",
         f'{s["n_questions"]} questions x {s["n_runs"]} run(s). Errors: {s["n_errors"]} answer, '
         f'{s["n_judge_errors"]} judge, {s["n_unscored"]} unscored.',

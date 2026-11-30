@@ -30,31 +30,44 @@ Findings:
 
 ## End-to-end
 
-Baseline: dense top-8 over all filings, one LLM call. Answers by `gpt-5.6-luna` (reasoning effort medium),
-judged by `gpt-5.6-terra`. 150 questions x 3 runs; 95% bootstrap CIs resample questions.
+Answers by `gpt-5.6-luna` (reasoning effort medium), judged by `gpt-5.6-terra`. 150 questions.
+CIs are 95% bootstrap over questions. "Change" uses a paired bootstrap: both systems answer the
+same questions, so question difficulty cancels out and the CI of the difference is narrower.
 
-| Metric | Baseline |
-|---|---|
-| **Accuracy** | **31.1% (24.0-38.4)** |
-| - metrics-generated | 25.3% (14.0-38.0) |
-| - domain-relevant | 28.0% (16.0-40.7) |
-| - novel-generated | 40.0% (27.3-53.3) |
-| Accuracy when the evidence page was retrieved | 56.8% |
-| Accuracy when the evidence page was missed | 12.0% |
-| Accuracy of answers it did not refuse | 76.2% |
-| Refusals (every question is answerable) | 59.8% |
-| Citation precision | 39.2% (31.3-47.4) |
-| Citation recall | 32.6% |
-| Judge agreement with the ±1% code check (n=156) | 98.7% |
-| Answer cost per question | $0.0004 |
-| Total cost, 450 answers + 450 judgments | $0.94 |
-| Latency p50 / p95 | 2.1 s / 3.9 s |
+| Metric | Baseline (3 runs) | + Full pages (1 run) | Change (95% paired CI) |
+|---|---|---|---|
+| **Accuracy** | 31.8% (24.7-39.1) | **43.3% (35.3-51.3)** | **+11.6 pts (+6.2 to +17.1)** |
+| - metrics-generated | 27.3% | 42.0% | |
+| - domain-relevant | 28.0% | 34.0% | |
+| - novel-generated | 40.0% | 54.0% | |
+| Accuracy when the evidence page was retrieved | 56.8% | 73.4% | |
+| Accuracy when the evidence page was missed | 13.2% | 20.9% | |
+| Refusals (every question is answerable) | 59.8% | 46.0% | -13.8 pts (-19.8 to -8.0) |
+| Citation precision | 40.5% | 39.8% | -0.7 pts (-4.6 to +3.1) |
+| Citation recall | 32.6% | 35.3% | +2.8 pts (-0.4 to +6.3) |
+| Questions better / worse | | | 22 / 3 |
+| Judge agreement with the numeric check | 99.4% (n=156) | 98.1% (n=52) | |
+| Mean input tokens | 2,397 | 6,312 | |
+| Answer cost per question | $0.0004 | $0.0015 | |
+| Latency p50 / p95 | 2.1 s / 3.9 s | 2.2 s / 4.4 s | |
 
-Run-to-run stability: the three runs scored 30.7%, 32.0% and 30.7%. Only 6 of 150 questions changed outcome between runs.
+Baseline: dense top-8 chunks over all filings, one LLM call.
+Full pages: the same 8 retrieved chunks, but the model reads the whole page each chunk comes from
+("small-to-big" retrieval). Retrieval itself is unchanged, so the gain comes only from giving the
+model complete pages. It costs about 4x more input tokens and almost no extra latency.
+
+Run-to-run stability (baseline): the three runs scored within 1.3 points of each other, and only
+6 of 150 questions changed outcome. So one run is enough to screen a change; final numbers use 3.
+
+Scoring note: the numeric check first used a strict ±1% tolerance. Some references are rounded
+to two decimals ("-0.02" for an ROA of -1.53%), so correct answers failed. The check now also
+accepts an answer that rounds to the reference at the reference's own precision. Both runs were
+re-scored with the new rule (the baseline moved from 31.1% to 31.8%). The 3 judge-vs-code
+disagreements that found this are in the run folder.
 
 ## What failed and why
 
-**1. The main failure is refusal, not hallucination.** The model refuses 60% of the time. When it does answer,
+**1. The main failure is refusal, not hallucination.** In the baseline, the model refuses 60% of the time. When it does answer,
 it is right 76% of the time. It refuses far more when the evidence page was not retrieved (76%) than when it was (38%).
 So the model is grounded: it says "missing" instead of guessing from memory.
 
@@ -72,7 +85,6 @@ lower bounds.
 **4. The judge looks reliable on the easy case.** On number answers it agrees with the ±1% code check 98.7% of the time.
 This does not yet show that it is reliable on sentence answers; that needs hand labels.
 
-Next experiments, each measured against this baseline:
-- Return the whole page for each retrieved chunk ("small-to-big" retrieval). Addresses failure 2 directly.
+Failure 2 is now addressed by full-page context (+11.6 pts). Next experiments:
 - Filter search by the company and year named in the question.
 - Keyword search fused with vector search, then a reranker.

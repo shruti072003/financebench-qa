@@ -25,7 +25,7 @@ from tqdm import tqdm
 from fbqa import config
 from fbqa.agent import naive
 from fbqa.data import load_questions
-from fbqa.retrieval.dense import Hit, search
+from fbqa.retrieval.dense import Hit, expand_to_pages, search
 
 
 def _git_commit() -> str:
@@ -46,6 +46,8 @@ def main() -> None:
     ap.add_argument("--model", default=config.ANSWER_MODEL)
     ap.add_argument("--effort", default=config.ANSWER_EFFORT)
     ap.add_argument("--k", type=int, default=config.TOP_K)
+    ap.add_argument("--expand", choices=["none", "page"], default="none",
+                    help="page: give the model the full page of each retrieved chunk")
     ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--limit", type=int, help="only the first N questions")
     ap.add_argument("--ids", nargs="*", help="only these financebench_ids")
@@ -63,7 +65,7 @@ def main() -> None:
         run_dir.mkdir(parents=True)
         cfg = {
             "name": args.name, "pipeline": "naive", "model": args.model, "effort": args.effort,
-            "k": args.k, "runs": args.runs, "limit": args.limit, "ids": args.ids,
+            "k": args.k, "expand": args.expand, "runs": args.runs, "limit": args.limit, "ids": args.ids,
             "embed_model": config.EMBED_MODEL, "chunk_chars": config.CHUNK_CHARS,
             "chunk_overlap": config.CHUNK_OVERLAP, "judge_model": config.JUDGE_MODEL,
             # A hash of the prompt: if the prompt changes, results are not comparable.
@@ -86,6 +88,8 @@ def main() -> None:
         with open(ret_path, "a") as f:
             for q in tqdm(todo, desc="retrieve", unit="q"):
                 hits = search(q.question, k=cfg["k"])
+                if cfg.get("expand") == "page":
+                    hits = expand_to_pages(hits)
                 retrieved[q.id] = hits
                 f.write(json.dumps({"id": q.id, "hits": [h.to_dict() for h in hits]}) + "\n")
 

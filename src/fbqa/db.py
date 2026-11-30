@@ -27,6 +27,15 @@ CREATE TABLE IF NOT EXISTS chunks (
     tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', text)) STORED
 );
 
+-- Full text of every page, for "small-to-big" retrieval: search finds small chunks,
+-- the model reads the whole page they come from.
+CREATE TABLE IF NOT EXISTS pages (
+    doc_name text NOT NULL REFERENCES documents(doc_name) ON DELETE CASCADE,
+    page     int  NOT NULL,
+    text     text NOT NULL,
+    PRIMARY KEY (doc_name, page)
+);
+
 CREATE INDEX IF NOT EXISTS chunks_embedding_hnsw ON chunks USING hnsw (embedding vector_cosine_ops);
 CREATE INDEX IF NOT EXISTS chunks_tsv_gin ON chunks USING gin (tsv);
 CREATE INDEX IF NOT EXISTS chunks_doc_page ON chunks (doc_name, page);

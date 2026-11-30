@@ -12,7 +12,7 @@ from tqdm import tqdm
 
 from fbqa import config, db
 from fbqa.data import load_questions
-from fbqa.ingest.pdf import chunk_pdf
+from fbqa.ingest.pdf import chunk_pdf, page_texts
 from fbqa.retrieval.embed import embed_passages
 
 
@@ -23,7 +23,7 @@ def main() -> None:
 
     conn = db.connect()
     if args.rebuild:
-        conn.execute("DROP TABLE IF EXISTS chunks; DROP TABLE IF EXISTS documents;")
+        conn.execute("DROP TABLE IF EXISTS pages; DROP TABLE IF EXISTS chunks; DROP TABLE IF EXISTS documents;")
     db.init_schema(conn)
 
     meta = {q.doc_name: q for q in load_questions()}
@@ -33,7 +33,7 @@ def main() -> None:
 
     t0, n_chunks = time.time(), 0
     for path in tqdm(pdfs, unit="doc"):
-        n_pages, chunks = chunk_pdf(path)
+        pages, chunks = chunk_pdf(path)
         vecs = embed_passages([c.text for c in chunks])
         q = meta.get(path.stem)
         # One transaction per document: a crash never leaves a half-indexed document.
@@ -41,8 +41,11 @@ def main() -> None:
             conn.execute(
                 "INSERT INTO documents VALUES (%s, %s, %s, %s, %s)",
                 (path.stem, q.company if q else None, q.doc_type if q else None,
-                 q.doc_period if q else None, n_pages),
+                 q.doc_period if q else None, len(pages)),
             )
+            with conn.cursor() as cur:
+                cur.executemany("INSERT INTO pages VALUES (%s, %s, %s)",
+                                [(path.stem, i, t) for i, t in enumerate(pages)])
             with conn.cursor() as cur:
                 cur.executemany(
                     "INSERT INTO chunks (doc_name, page, chunk_index, text, embedding) VALUES (%s, %s, %s, %s, %s)",
@@ -50,6 +53,17 @@ def main() -> None:
                 )
         n_chunks += len(chunks)
     print(f"Indexed {n_chunks} chunks in {time.time() - t0:.0f}s")
+    backfill_pages(conn)
+
+
+def backfill_pages(conn) -> None:
+    """Fill the pages table for documents indexed before it existed. No embeddings needed."""
+    missing = [r[0] for r in conn.execute(
+        "SELECT d.doc_name FROM documents d WHERE NOT EXISTS (SELECT 1 FROM pages p WHERE p.doc_name = d.doc_name)")]
+    for doc_name in tqdm(missing, desc="pages", unit="doc"):
+        texts = page_texts(config.PDF_DIR / f"{doc_name}.pdf")
+        with conn.transaction(), conn.cursor() as cur:
+            cur.executemany("INSERT INTO pages VALUES (%s, %s, %s)", [(doc_name, i, t) for i, t in enumerate(texts)])
 
 
 if __name__ == "__main__":

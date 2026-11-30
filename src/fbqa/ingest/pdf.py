@@ -54,13 +54,16 @@ def split_text(text: str, size: int = config.CHUNK_CHARS, overlap: int = config.
     return [c for c in out if c]
 
 
-def chunk_pdf(path: Path) -> tuple[int, list[Chunk]]:
-    doc_name = path.stem
-    chunks: list[Chunk] = []
+def page_texts(path: Path) -> list[str]:
+    """Cleaned text of every page, in order."""
     with pymupdf.open(path) as doc:
-        n_pages = len(doc)
-        for page_no, page in enumerate(doc):
-            text = clean_page_text(page.get_text())
-            for i, piece in enumerate(split_text(text)):
-                chunks.append(Chunk(doc_name, page_no, i, piece))
-    return n_pages, chunks
+        return [clean_page_text(page.get_text()) for page in doc]
+
+
+def chunk_pdf(path: Path) -> tuple[list[str], list[Chunk]]:
+    """Returns (page texts, chunks)."""
+    pages = page_texts(path)
+    chunks = [Chunk(path.stem, page_no, i, piece)
+              for page_no, text in enumerate(pages)
+              for i, piece in enumerate(split_text(text))]
+    return pages, chunks
