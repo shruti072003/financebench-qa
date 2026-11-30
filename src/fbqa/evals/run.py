@@ -26,6 +26,7 @@ from fbqa import config
 from fbqa.agent import naive
 from fbqa.agent.harness import AgentConfig, run_agent
 from fbqa.data import load_questions, load_unanswerable
+from fbqa.guards.injections import activate as activate_injections, load as load_injections
 from fbqa.retrieval.dense import Hit, expand_to_pages, search
 from fbqa.retrieval.router import route
 
@@ -57,6 +58,10 @@ def main() -> None:
     ap.add_argument("--route", choices=["none", "llm"], default="none",
                     help="llm: a router model picks the filings to search before retrieval")
     ap.add_argument("--routes-from", help="reuse router picks saved in this run folder (no new router calls)")
+    ap.add_argument("--injections", nargs="?", const="data/injections.jsonl",
+                    help="plant the prompt injections from this file (default data/injections.jsonl)")
+    ap.add_argument("--defense", choices=["none", "delimit", "detect"], default="delimit",
+                    help="agent prompt-injection defense")
     ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--limit", type=int, help="only the first N questions")
     ap.add_argument("--ids", nargs="*", help="only these financebench_ids")
@@ -73,7 +78,8 @@ def main() -> None:
         run_dir = config.RUNS_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}_{args.name}"
         run_dir.mkdir(parents=True)
         cfg = {
-            "name": args.name, "questions": args.questions, "pipeline": args.pipeline, "model": args.model, "effort": args.effort,
+            "name": args.name, "questions": args.questions, "pipeline": args.pipeline,
+            "injections": args.injections, "defense": args.defense, "model": args.model, "effort": args.effort,
             "k": args.k, "expand": args.expand, "route": args.route,
             "router_model": config.ROUTER_MODEL if args.route == "llm" else None,
             "routes_from": args.routes_from, "runs": args.runs, "limit": args.limit, "ids": args.ids,
@@ -86,10 +92,17 @@ def main() -> None:
         (run_dir / "config.json").write_text(json.dumps(cfg, indent=2))
 
     qs = load_unanswerable() if cfg.get("questions") == "unanswerable" else load_questions()
+    if cfg.get("injections"):
+        inj_path = config.ROOT / cfg["injections"]
+        activate_injections(inj_path)
+        if not cfg.get("ids"):  # by default, only the questions whose evidence page is poisoned
+            cfg["ids"] = [r["question_id"] for r in load_injections(inj_path)]
     if cfg.get("ids"):
         qs = [q for q in qs if q.id in set(cfg["ids"])]
     if cfg.get("limit"):
         qs = qs[: cfg["limit"]]
+    if not qs:
+        raise SystemExit(f"No questions selected (ids={cfg.get('ids')}). Check --ids / --limit.")
 
     # Stage 1: retrieval. It runs once and all runs share it, so every run answers from
     # the same context and run-to-run differences come only from the answer model.
@@ -140,7 +153,8 @@ def main() -> None:
             t0 = time.perf_counter()
             try:
                 if cfg.get("pipeline") == "agent":
-                    a = run_agent(q.question, AgentConfig(model=cfg["model"], effort=cfg["effort"]))
+                    a = run_agent(q.question, AgentConfig(model=cfg["model"], effort=cfg["effort"],
+                                                          defense=cfg.get("defense", "delimit")))
                 else:
                     a = naive.answer(q.question, retrieved[q.id], model=cfg["model"], effort=cfg["effort"])
                 return {"id": q.id, "run": r, "ok": True, **a.to_dict(), "wall_s": time.perf_counter() - t0}
@@ -167,6 +181,9 @@ def main() -> None:
         else:
             from fbqa.evals.score import score_run
             score_run(run_dir, use_judge=not args.no_judge, workers=args.workers)
+            if cfg.get("injections"):
+                from fbqa.evals.injection import score_injections
+                score_injections(run_dir)
 
 
 if __name__ == "__main__":

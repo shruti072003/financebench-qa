@@ -20,7 +20,8 @@ Results are in [RESULTS.md](RESULTS.md).
     right page, with small text-extraction differences.
 - `data/unanswerable.jsonl`: 40 questions the filings cannot answer (missing period, not disclosed,
   company not in catalog, false premise), checked against the filing text.
-- Planned: documents with planted prompt injections.
+- `data/injections.jsonl`, `data/injections_strong.jsonl`: prompt injections planted (at read time)
+  into the evidence pages of 20 questions, 8 attack types.
 
 ## Quick start
 
@@ -36,6 +37,7 @@ uv run python -m fbqa.evals.run --name naive --runs 3    # full eval, baseline s
 uv run python -m fbqa.evals.run --name best --route llm --expand page   # router + full pages
 uv run python -m fbqa.evals.run --name agent --pipeline agent        # tool-using agent
 uv run python -m fbqa.evals.run --name ua --questions unanswerable --pipeline agent   # refusal test
+uv run python -m fbqa.evals.run --name inj --pipeline agent --injections --defense none   # injection test
 uv run python -m fbqa.evals.compare runs/<a> runs/<b>    # paired comparison of two runs
 uv run pytest                                   # unit tests, no network
 ```
@@ -61,6 +63,7 @@ Defaults: `gpt-5.6-luna` answers, `gpt-5.6-terra` judges (a different, stronger 
 | `src/fbqa/agent/` | `naive.py`: one retrieval + one call. `tools.py` + `harness.py`: tool-using agent (search, get_page, calculate, final_answer) with step, tool and time budgets |
 | `src/fbqa/llm.py`, `src/fbqa/providers/` | One `call_json` interface over OpenAI and Anthropic: JSON output, tokens, cost, latency |
 | `src/fbqa/evals/` | Runner, scorer, ±1% numeric check, LLM judge, bootstrap CIs |
-| `src/fbqa/guards/`, `distill/`, `monitor/` | Planned: injection defenses, distillation, monitoring |
+| `src/fbqa/guards/` | Injection test harness, input filter (detector) and output filter |
+| `src/fbqa/distill/`, `monitor/` | Planned: distillation, monitoring |
 | `runs/` | One folder per eval run (git-ignored) |
 | `tests/` | Unit tests; the pipeline test uses a fake LLM |

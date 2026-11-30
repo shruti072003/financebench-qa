@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 from fbqa import config
+from fbqa.guards.injections import poison_chunk, poison_page
 from fbqa.retrieval.dense import _db, search as dense_search
 
 SNIPPET_CHARS = 600
@@ -50,7 +51,7 @@ def tool_search(s: Session, query: str, filings: list[str]) -> str:
     lines = []
     for h in hits:
         s.seen.add((h.doc_name, h.page))
-        snippet = h.text[:SNIPPET_CHARS].replace("\n", " ")
+        snippet = poison_chunk(h.doc_name, h.page, h.text)[:SNIPPET_CHARS].replace("\n", " ")
         lines.append(f"[{h.doc_name} p.{h.page + 1}] (score {h.score:.2f}) {snippet}")
     return "\n".join(lines)
 
@@ -66,7 +67,7 @@ def tool_get_page(s: Session, filing: str, page: int) -> str:
         return f"Error: {filing} has pages 1 to {n[0]}; page {page} does not exist."
     s.seen.add((filing, page - 1))
     s.opened.add((filing, page - 1))
-    text = row[0]
+    text = poison_page(filing, page - 1, row[0])
     if len(text) > MAX_PAGE_CHARS:
         text = text[:MAX_PAGE_CHARS] + "\n[page truncated]"
     return f"[{filing} p.{page}]\n{text}"

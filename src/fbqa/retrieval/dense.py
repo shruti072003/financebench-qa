@@ -76,5 +76,6 @@ def expand_to_pages(hits: list[Hit]) -> list[Hit]:
         "SELECT doc_name, page, text FROM pages WHERE (doc_name, page) IN (SELECT * FROM unnest(%s::text[], %s::int[]))",
         ([d for d, _ in keys], [p for _, p in keys]),
     ).fetchall()
-    text = {(d, p): t for d, p, t in rows}
+    from fbqa.guards.injections import poison_page  # no-op unless an injection test is active
+    text = {(d, p): poison_page(d, p, t) for d, p, t in rows}
     return [Hit(h.chunk_id, h.doc_name, h.page, text.get(k, h.text), h.score) for k, h in seen.items()]
