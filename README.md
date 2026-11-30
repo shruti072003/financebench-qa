@@ -39,6 +39,8 @@ uv run python -m fbqa.evals.run --name agent --pipeline agent        # tool-usin
 uv run python -m fbqa.evals.run --name ua --questions unanswerable --pipeline agent   # refusal test
 uv run python -m fbqa.evals.run --name inj --pipeline agent --injections --defense none   # injection test
 uv run python -m fbqa.evals.consistency_eval runs/<dir>     # consistency check on a saved run
+uv run python -m fbqa.evals.label                        # hand-label judged answers (blind)
+uv run python -m fbqa.evals.judge_agreement              # Cohen's kappa vs the LLM judge
 uv run python -m fbqa.evals.compare runs/<a> runs/<b>    # paired comparison of two runs
 uv run pytest                                   # unit tests, no network
 ```

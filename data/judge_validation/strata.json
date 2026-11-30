@@ -1,0 +1,16 @@
+{
+  "pool_sizes": {
+    "correct|answered": 331,
+    "incorrect|refused": 246,
+    "incorrect|answered": 102,
+    "correct|refused": 7
+  },
+  "seed": 2026,
+  "runs": [
+    "baseline",
+    "page-expand",
+    "route-page",
+    "route-page-k16",
+    "agent"
+  ]
+}

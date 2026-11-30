@@ -39,3 +39,14 @@ def test_paired_diff_is_narrower_than_unpaired_when_questions_share_difficulty()
     assert d > 0 and lo > 0                   # paired test sees a real gain
     _, alo, ahi = bootstrap_ci(a)
     assert (hi - lo) < (ahi - alo)
+
+
+def test_cohen_kappa_known_values():
+    from fbqa.evals.judge_agreement import cohen_kappa
+    assert cohen_kappa(["c", "i", "c", "i"], ["c", "i", "c", "i"]) == 1.0
+    # always "c" vs 90% "c": high raw agreement, zero kappa
+    assert abs(cohen_kappa(["c"] * 9 + ["i"], ["c"] * 10)) < 1e-9
+    # textbook example: 20 yes/yes, 5 yes/no, 10 no/yes, 15 no/no -> kappa 0.4
+    a = ["y"] * 25 + ["n"] * 25
+    b = ["y"] * 20 + ["n"] * 5 + ["y"] * 10 + ["n"] * 15
+    assert abs(cohen_kappa(a, b) - 0.4) < 1e-9
