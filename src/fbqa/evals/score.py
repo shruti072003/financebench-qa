@@ -87,6 +87,8 @@ def score_run(run_dir: Path, use_judge: bool = True, workers: int = 4) -> dict:
         q = qs[a["id"]]
         evidence = q.evidence_pages
         hits = retrieval.get(a["id"], [])
+        if "seen_pages" in a:  # agent: "retrieved" = every page a tool showed it
+            hits = [{"doc_name": d, "page": p} for d, p in a["seen_pages"]]
         row = {
             "id": q.id, "run": a["run"], "question_type": q.question_type, "ok": a["ok"],
             "retrieval_page_hit": float(any((h["doc_name"], h["page"]) in evidence for h in hits)),
@@ -128,6 +130,12 @@ def score_run(run_dir: Path, use_judge: bool = True, workers: int = 4) -> dict:
             input_tokens=u["input_tokens"], output_tokens=u["output_tokens"],
             judge_cost=(j["usage"]["cost_usd"] if j and j["ok"] else 0.0),
         )
+        if "trace" in a:
+            row.update(agent_steps=u.get("steps"), agent_tool_calls=u.get("tool_calls"),
+                       agent_llm_calls=u.get("llm_calls"), agent_forced=a.get("stop") == "forced",
+                       agent_no_answer=a.get("stop") == "no_answer",
+                       agent_pages_seen=len(a.get("seen_pages", [])), agent_pages_opened=len(a.get("opened_pages", [])),
+                       agent_evidence_opened=float(any(tuple(p) in evidence for p in a.get("opened_pages", []))))
         rows.append(row)
 
     (run_dir / "scores.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
@@ -202,6 +210,13 @@ def summarize(rows: list[dict], cfg: dict, n_judge_errors: int = 0) -> dict:
         "answer_cost_total": answer_cost,
         "answer_cost_per_question": answer_cost / max(len(ok), 1),
         "judge_cost_total": judge_cost,
+        "pipeline": cfg.get("pipeline", "naive"),
+        "agent_mean_steps": mean(r.get("agent_steps") for r in ok),
+        "agent_mean_tool_calls": mean(r.get("agent_tool_calls") for r in ok),
+        "agent_forced_rate": mean(float(r["agent_forced"]) for r in ok if "agent_forced" in r),
+        "agent_no_answer": sum(1 for r in ok if r.get("agent_no_answer")),
+        "agent_mean_pages_seen": mean(r.get("agent_pages_seen") for r in ok),
+        "agent_evidence_opened": mean(r.get("agent_evidence_opened") for r in ok),
         "route": cfg.get("route", "none"),
         "route_accuracy": mean(r["route_hit"] for r in route_rows) if route_rows else None,
         "route_mean_docs": mean(r["route_n_docs"] for r in route_rows) if route_rows else None,
@@ -225,7 +240,8 @@ def _ci(d) -> str:
 
 def to_markdown(s: dict) -> str:
     lines = [
-        f'## {s["name"]}: {s["model"]} (effort {s["effort"]}, k={s["k"]}, expand={s.get("expand", "none")}, route={s.get("route", "none")})',
+        (f'## {s["name"]}: {s["model"]} agent (effort {s["effort"]})' if s.get("pipeline") == "agent" else
+         f'## {s["name"]}: {s["model"]} (effort {s["effort"]}, k={s["k"]}, expand={s.get("expand", "none")}, route={s.get("route", "none")})'),
         "",
         f'{s["n_questions"]} questions x {s["n_runs"]} run(s). Errors: {s["n_errors"]} answer, '
         f'{s["n_judge_errors"]} judge, {s["n_unscored"]} unscored.',
@@ -241,8 +257,8 @@ def to_markdown(s: dict) -> str:
         f'| Accuracy, sentence answers (judge) | {_pct(s["accuracy_judge_scored"])} |',
         f'| Accuracy when evidence page was retrieved | {_pct(s["accuracy_when_evidence_retrieved"])} |',
         f'| Accuracy when evidence page was missed | {_pct(s["accuracy_when_evidence_missed"])} |',
-        f'| Retrieval: evidence page in top-{s["k"]} | {_pct(s["retrieval_page_hit"])} |',
-        f'| Retrieval: right document in top-{s["k"]} | {_pct(s["retrieval_doc_hit"])} |',
+        f'| Retrieval: evidence page {"seen by the agent" if s.get("pipeline") == "agent" else "in top-" + str(s["k"])} | {_pct(s["retrieval_page_hit"])} |',
+        f'| Retrieval: right document {"seen by the agent" if s.get("pipeline") == "agent" else "in top-" + str(s["k"])} | {_pct(s["retrieval_doc_hit"])} |',
         f'| Citation precision (95% CI) | {_ci(s["citation_precision"])} |',
         f'| Citation recall | {_pct(s["citation_recall"])} |',
         f'| Answers with no citation | {_pct(s["no_citation_rate"])} |',
@@ -251,6 +267,13 @@ def to_markdown(s: dict) -> str:
         f'| Judge agrees with ±1% code score (n={s["n_judge_vs_numeric"]}) | {_pct(s["judge_vs_numeric_agreement"])} |',
         f'| Cost per question (answer) | ${s["answer_cost_per_question"]:.4f} |',
     ]
+    if s.get("pipeline") == "agent":
+        lines += [
+            f'| Agent: mean steps / tool calls | {s["agent_mean_steps"]:.1f} / {s["agent_mean_tool_calls"]:.1f} |',
+            f'| Agent: budget ran out (forced final answer) | {_pct(s["agent_forced_rate"])} ({s["agent_no_answer"]} with no answer) |',
+            f'| Agent: mean pages seen | {s["agent_mean_pages_seen"]:.1f} |',
+            f'| Agent: opened an evidence page in full | {_pct(s["agent_evidence_opened"])} |',
+        ]
     if s.get("route_accuracy") is not None:
         lines += [
             f'| Router picked the labelled filing | {_pct(s["route_accuracy"])} (mean {s["route_mean_docs"]:.1f} filings, {s["route_failures"]} failures) |',

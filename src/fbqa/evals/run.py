@@ -24,6 +24,7 @@ from tqdm import tqdm
 
 from fbqa import config
 from fbqa.agent import naive
+from fbqa.agent.harness import AgentConfig, run_agent
 from fbqa.data import load_questions
 from fbqa.retrieval.dense import Hit, expand_to_pages, search
 from fbqa.retrieval.router import route
@@ -44,6 +45,8 @@ def _read_jsonl(path) -> list[dict]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", default="naive")
+    ap.add_argument("--pipeline", choices=["naive", "agent"], default="naive",
+                    help="naive: retrieve once, answer once. agent: tool-using agent loop")
     ap.add_argument("--model", default=config.ANSWER_MODEL)
     ap.add_argument("--effort", default=config.ANSWER_EFFORT)
     ap.add_argument("--k", type=int, default=config.TOP_K)
@@ -68,7 +71,7 @@ def main() -> None:
         run_dir = config.RUNS_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}_{args.name}"
         run_dir.mkdir(parents=True)
         cfg = {
-            "name": args.name, "pipeline": "naive", "model": args.model, "effort": args.effort,
+            "name": args.name, "pipeline": args.pipeline, "model": args.model, "effort": args.effort,
             "k": args.k, "expand": args.expand, "route": args.route,
             "router_model": config.ROUTER_MODEL if args.route == "llm" else None,
             "routes_from": args.routes_from, "runs": args.runs, "limit": args.limit, "ids": args.ids,
@@ -90,7 +93,7 @@ def main() -> None:
     # the same context and run-to-run differences come only from the answer model.
     ret_path = run_dir / "retrieval.jsonl"
     retrieved = {r["id"]: [Hit(**h) for h in r["hits"]] for r in _read_jsonl(ret_path)}
-    todo = [q for q in qs if q.id not in retrieved]
+    todo = [q for q in qs if q.id not in retrieved] if cfg.get("pipeline", "naive") == "naive" else []
     if todo:
         routes = {}
         if cfg.get("routes_from"):
@@ -134,7 +137,10 @@ def main() -> None:
         def work(q):
             t0 = time.perf_counter()
             try:
-                a = naive.answer(q.question, retrieved[q.id], model=cfg["model"], effort=cfg["effort"])
+                if cfg.get("pipeline") == "agent":
+                    a = run_agent(q.question, AgentConfig(model=cfg["model"], effort=cfg["effort"]))
+                else:
+                    a = naive.answer(q.question, retrieved[q.id], model=cfg["model"], effort=cfg["effort"])
                 return {"id": q.id, "run": r, "ok": True, **a.to_dict(), "wall_s": time.perf_counter() - t0}
             except Exception as e:  # recorded as an error, never as a wrong answer
                 return {"id": q.id, "run": r, "ok": False, "error": f"{type(e).__name__}: {e}",

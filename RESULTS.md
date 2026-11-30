@@ -69,25 +69,26 @@ Answers by `gpt-5.6-luna` (reasoning effort medium), judged by `gpt-5.6-terra`; 
 `gpt-5.6-luna` (effort low). 150 questions. CIs are 95% bootstrap over questions. Each column adds one
 change to the column before it. All columns except the baseline are 1 run.
 
-| Metric | Baseline (3 runs) | + Full pages | + Router | + 16 chunks (k=16) |
-|---|---|---|---|---|
-| **Accuracy** | 31.8% (24.7-39.1) | 43.3% (35.3-51.3) | 65.3% (58.0-72.7) | 70.7% (63.3-78.0) |
-| - metrics-generated | 27.3% | 42.0% | 80.0% | 86.0% |
-| - domain-relevant | 28.0% | 34.0% | 52.0% | 58.0% |
-| - novel-generated | 40.0% | 54.0% | 64.0% | 68.0% |
-| Retrieval: evidence page in top-k | 42.7% | 42.7% | 62.7% | 69.3% |
-| Retrieval: right filing in top-k | 82.0% | 82.0% | 93.3% | 93.3% |
-| Router picked the labelled filing |  |  | 92.7% | 92.7% (same picks) |
-| Accuracy when the evidence page was retrieved | 56.8% | 73.4% | 79.8% | 83.7% |
-| Accuracy when the evidence page was missed | 13.2% | 20.9% | 41.1% | 41.3% |
-| Refusals (every question is answerable) | 59.8% | 46.0% | 20.7% | 17.3% |
-| Citation precision | 39.2% (31.3-47.4) | 39.9% (32.0-47.9) | 52.1% (45.0-59.3) | 55.3% (48.4-62.2) |
-| Citation recall | 32.6% | 35.3% | 56.7% | 63.7% |
-| Judge agreement with the numeric check | 99.4% (n=156) | 98.1% (n=52) | 96.2% (n=52) | 96.2% (n=52) |
-| Mean input tokens (answer) | 2,397 | 6,312 | 5,674 | 10,411 |
-| Cost per question (router + answer) | $0.0004 | $0.0015 | $0.0018 | $0.0028 |
-| Answer latency p50 / p95 | 2.1 s / 3.9 s | 2.2 s / 4.4 s | 3.1 s / 7.9 s | 2.6 s / 5.6 s |
-| Router latency p50 |  |  | 1.7 s | 1.7 s |
+| Metric | Baseline (3 runs) | + Full pages | + Router | + k=16 | **Agent** |
+|---|---|---|---|---|---|
+| **Accuracy** | 31.8% (24.7-39.1) | 43.3% (35.3-51.3) | 65.3% (58.0-72.7) | 70.7% (63.3-78.0) | **83.3% (77.3-88.7)** |
+| - metrics-generated | 27.3% | 42.0% | 80.0% | 86.0% | 94.0% |
+| - domain-relevant | 28.0% | 34.0% | 52.0% | 58.0% | 78.0% |
+| - novel-generated | 40.0% | 54.0% | 64.0% | 68.0% | 78.0% |
+| Evidence page retrieved (agent: seen in any tool result) | 42.7% | 42.7% | 62.7% | 69.3% | 88.0% |
+| Right filing retrieved (agent: seen) | 82.0% | 82.0% | 93.3% | 93.3% | 96.7% |
+| Router picked the labelled filing |  |  | 92.7% | 92.7% (same picks) |  |
+| Refusals (every question is answerable) | 59.8% | 46.0% | 20.7% | 17.3% | 0.0% |
+| Citation precision | 39.2% (31.3-47.4) | 39.9% (32.0-47.9) | 52.1% (45.0-59.3) | 55.3% (48.4-62.2) | 58.7% (52.0-65.4) |
+| Citation recall | 32.6% | 35.3% | 56.7% | 63.7% | 73.8% |
+| Judge agreement with the numeric check | 99.4% (n=156) | 98.1% (n=52) | 96.2% (n=52) | 96.2% (n=52) | 96.2% (n=52) |
+| Mean input tokens per question | 2,397 | 6,312 | 5,674 | 10,411 | 43,239 |
+| Cost per question (router + answer) | $0.0004 | $0.0015 | $0.0018 | $0.0028 | $0.0024 |
+| Latency p50 / p95, end to end | 2.1 s / 3.9 s | 2.2 s / 4.4 s | 4.8 s / 9.7 s* | 4.4 s / 7.3 s* | 9.6 s / 22.9 s |
+| Agent: mean model turns / tool calls |  |  |  |  | 4.7 / 4.8 |
+| Agent: tool budget ran out (forced answer) |  |  |  |  | 2.7% |
+
+\* router p50 latency (1.7 s) added to the answer latency.
 
 Change from each step, with a paired bootstrap CI (both systems answer the same questions, so
 question difficulty cancels out and the CI of the difference is narrower than two separate CIs):
@@ -97,6 +98,7 @@ question difficulty cancels out and the CI of the difference is narrower than tw
 | + Full pages (vs baseline) | **+11.6 pts** (+6.2 to +17.1) | -13.8 pts (-19.8 to -8.0) | -0.7 pts (-4.6 to +3.1) | +2.8 pts (-0.4 to +6.3) | 22 / 3 |
 | + Router (vs full pages) | **+22.0 pts** (+14.0 to +30.7) | -25.3 pts (-32.7 to -18.0) | +13.4 pts (+6.9 to +20.2) | +21.3 pts (+15.3 to +27.7) | 41 / 8 |
 | + k=16 (vs k=8, same router picks) | +5.3 pts (+0.0 to +10.7) | -3.3 pts (-8.0 to +1.3) | +3.8 pts (+0.4 to +7.4) | +7.0 pts (+3.0 to +11.7) | 12 / 4 |
+| Agent (vs router + k=16) | **+12.7 pts** (+6.7 to +18.7) | -17.3 pts (-23.3 to -11.3) | +3.0 pts (-4.0 to +10.1) | +10.1 pts (+1.4 to +18.7) | 21 / 2 |
 
 What each step is:
 - **Baseline:** dense top-8 chunks over all 84 filings, one LLM call.
@@ -110,6 +112,17 @@ What each step is:
   reused from the previous run, so only k changes. The accuracy gain is borderline: the lower end
   of its CI is 0. Citation recall improves clearly. It costs $0.001 more per question and does not
   add latency, so it is the new default; treat the accuracy gain as likely, not proven.
+- **Agent:** a tool-using loop instead of a fixed pipeline. Tools: `search(query, filings)` (dense
+  search, optionally inside chosen filings, returns snippets), `get_page(filing, page)`,
+  `calculate(expression)` (arithmetic parsed with Python's `ast`, never `eval`) and
+  `final_answer(...)` (structured answer with page citations). The filing catalog is in the system
+  prompt, so the agent routes itself. Harness: at most 10 model turns, 16 tool calls and 180 s;
+  when a budget runs out, only `final_answer` is allowed. A citation counts only if a tool showed
+  that page in the same run. OpenAI Responses API with `store=False` (no conversation kept by the
+  provider; reasoning passed back encrypted). Same model (`gpt-5.6-luna`, effort medium).
+  The agent writes its own search queries ("purchases of property plant and equipment") instead
+  of searching with the raw question, opens the full statement page, and computes with the tool.
+  Same cost per question as the pipeline; about 2x the latency.
 
 Run-to-run stability (baseline): the three runs scored within 1.3 points of each other, and only
 6 of 150 questions changed outcome. So one run is enough to screen a change; final numbers use 3.
@@ -151,7 +164,27 @@ the labelled page is not in the top 8. The model reads another page of the right
 repeats the number (for example the MD&A instead of the statement). This supports failure 3:
 the page-level metrics are lower bounds.
 
+**7. Agent failures (25 of 150).** The agent saw an evidence page in 22 of the 25.
+- Different definition from the reference (8): quick ratio and working capital computed with
+  other line items, liquidation value from total assets instead of net assets, "negative EBIT
+  means coverage of 0". The question often says "if X is not useful, say so", which leaves the
+  definition open.
+- Opinion questions with the opposite conclusion (3): for "Is 3M capital-intensive?" the agent
+  computes the same 5.1% capex/revenue as the reference but concludes "moderately yes".
+- Question read differently (4): store count at fiscal year-end instead of Q2 FY2023; best
+  category by revenue instead of by growth; a segment comparison that excluded "Corporate".
+- Wrong fact or sign (5): Boeing tax rates with reversed signs; PepsiCo restructuring as $0.
+- Reference rounding (2), and questions with no company named or a missed filing (3).
+- Some references look wrong (the Pfizer Q2 2023 reference says Upjohn is "being spun off";
+  that spin-off completed in 2020). Hand labels must settle these before any claim about them.
+
+**8. Zero refusals is a warning, not only a win.** Every FinanceBench question has an answer, so
+refusing is always wrong here, and the agent never refused. That does not show it would refuse
+correctly when the filings do NOT contain the answer. The planned set of unanswerable questions
+must test this before the agent is trusted.
+
 Next experiments:
+- A set of unanswerable questions, to measure correct refusals (and catch over-confident answers).
 - Let the router pick both the 10-K and the Q4 earnings release when a question is about a fiscal year.
 - For the 37% of questions whose evidence page is still not retrieved: keyword search and a reranker
   did not help (see the retrieval variants table). Candidates now are query rewriting, a

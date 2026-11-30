@@ -29,6 +29,12 @@ CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "150"))
 TOP_K = int(os.getenv("TOP_K", "16"))
 RERANK_MODEL = os.getenv("RERANK_MODEL", "BAAI/bge-reranker-v2-m3")
 
+# Agent harness
+AGENT_SEARCH_K = int(os.getenv("AGENT_SEARCH_K", "8"))          # snippets per search call
+AGENT_MAX_STEPS = int(os.getenv("AGENT_MAX_STEPS", "10"))        # model turns
+AGENT_MAX_TOOL_CALLS = int(os.getenv("AGENT_MAX_TOOL_CALLS", "16"))
+AGENT_TIMEOUT_S = float(os.getenv("AGENT_TIMEOUT_S", "180"))
+
 # Models. The provider is chosen from the model name: "gpt-..." -> OpenAI, "claude-..." -> Anthropic.
 ANSWER_MODEL = os.getenv("ANSWER_MODEL", "gpt-5.6-luna")
 JUDGE_MODEL = os.getenv("JUDGE_MODEL", "gpt-5.6-terra")

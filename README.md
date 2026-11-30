@@ -32,6 +32,7 @@ export OPENAI_API_KEY=...                        # or put it in .env (see .env.e
 uv run python -m fbqa.evals.run --name naive --limit 5   # smoke test (a few cents)
 uv run python -m fbqa.evals.run --name naive --runs 3    # full eval, baseline settings
 uv run python -m fbqa.evals.run --name best --route llm --expand page   # router + full pages
+uv run python -m fbqa.evals.run --name agent --pipeline agent        # tool-using agent
 uv run python -m fbqa.evals.compare runs/<a> runs/<b>    # paired comparison of two runs
 uv run pytest                                   # unit tests, no network
 ```
@@ -54,7 +55,7 @@ Defaults: `gpt-5.6-luna` answers, `gpt-5.6-terra` judges (a different, stronger 
 | `src/fbqa/data.py` | Load questions, download PDFs |
 | `src/fbqa/ingest/` | PDF to page-tagged chunks, build the index |
 | `src/fbqa/retrieval/` | Embeddings, search (optionally inside chosen filings), full-page expansion, LLM router |
-| `src/fbqa/agent/` | Answer generation (baseline: one retrieval + one call) |
+| `src/fbqa/agent/` | `naive.py`: one retrieval + one call. `tools.py` + `harness.py`: tool-using agent (search, get_page, calculate, final_answer) with step, tool and time budgets |
 | `src/fbqa/llm.py`, `src/fbqa/providers/` | One `call_json` interface over OpenAI and Anthropic: JSON output, tokens, cost, latency |
 | `src/fbqa/evals/` | Runner, scorer, ±1% numeric check, LLM judge, bootstrap CIs |
 | `src/fbqa/guards/`, `distill/`, `monitor/` | Planned: injection defenses, distillation, monitoring |
