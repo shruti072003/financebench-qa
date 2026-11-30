@@ -30,31 +30,46 @@ Findings:
 
 ## End-to-end
 
-Answers by `gpt-5.6-luna` (reasoning effort medium), judged by `gpt-5.6-terra`. 150 questions.
-CIs are 95% bootstrap over questions. "Change" uses a paired bootstrap: both systems answer the
-same questions, so question difficulty cancels out and the CI of the difference is narrower.
+Answers by `gpt-5.6-luna` (reasoning effort medium), judged by `gpt-5.6-terra`; the router is also
+`gpt-5.6-luna` (effort low). 150 questions. CIs are 95% bootstrap over questions. Each column adds one
+change to the column before it.
 
-| Metric | Baseline (3 runs) | + Full pages (1 run) | Change (95% paired CI) |
+| Metric | Baseline (3 runs) | + Full pages (1 run) | + Router (1 run) |
 |---|---|---|---|
-| **Accuracy** | 31.8% (24.7-39.1) | **43.3% (35.3-51.3)** | **+11.6 pts (+6.2 to +17.1)** |
-| - metrics-generated | 27.3% | 42.0% | |
-| - domain-relevant | 28.0% | 34.0% | |
-| - novel-generated | 40.0% | 54.0% | |
-| Accuracy when the evidence page was retrieved | 56.8% | 73.4% | |
-| Accuracy when the evidence page was missed | 13.2% | 20.9% | |
-| Refusals (every question is answerable) | 59.8% | 46.0% | -13.8 pts (-19.8 to -8.0) |
-| Citation precision | 40.5% | 39.8% | -0.7 pts (-4.6 to +3.1) |
-| Citation recall | 32.6% | 35.3% | +2.8 pts (-0.4 to +6.3) |
-| Questions better / worse | | | 22 / 3 |
-| Judge agreement with the numeric check | 99.4% (n=156) | 98.1% (n=52) | |
-| Mean input tokens | 2,397 | 6,312 | |
-| Answer cost per question | $0.0004 | $0.0015 | |
-| Latency p50 / p95 | 2.1 s / 3.9 s | 2.2 s / 4.4 s | |
+| **Accuracy** | 31.8% (24.7-39.1) | 43.3% (35.3-51.3) | **65.3% (58.0-72.7)** |
+| - metrics-generated | 27.3% | 42.0% | 80.0% |
+| - domain-relevant | 28.0% | 34.0% | 52.0% |
+| - novel-generated | 40.0% | 54.0% | 64.0% |
+| Retrieval: evidence page in top-8 | 42.7% | 42.7% | 62.7% |
+| Retrieval: right filing in top-8 | 82.0% | 82.0% | 93.3% |
+| Router picked the labelled filing |  |  | 92.7% |
+| Accuracy when the evidence page was retrieved | 56.8% | 73.4% | 79.8% |
+| Accuracy when the evidence page was missed | 13.2% | 20.9% | 41.1% |
+| Refusals (every question is answerable) | 59.8% | 46.0% | 20.7% |
+| Citation precision | 39.2% (31.3-47.4) | 39.9% (32.0-47.9) | 52.1% (45.0-59.3) |
+| Citation recall | 32.6% | 35.3% | 56.7% |
+| Judge agreement with the numeric check | 99.4% (n=156) | 98.1% (n=52) | 96.2% (n=52) |
+| Mean input tokens (answer) | 2,397 | 6,312 | 5,674 |
+| Cost per question (router + answer) | $0.0004 | $0.0015 | $0.0018 |
+| Answer latency p50 / p95 | 2.1 s / 3.9 s | 2.2 s / 4.4 s | 3.1 s / 7.9 s |
+| Router latency p50 |  |  | 1.7 s |
 
-Baseline: dense top-8 chunks over all filings, one LLM call.
-Full pages: the same 8 retrieved chunks, but the model reads the whole page each chunk comes from
-("small-to-big" retrieval). Retrieval itself is unchanged, so the gain comes only from giving the
-model complete pages. It costs about 4x more input tokens and almost no extra latency.
+Change from each step, with a paired bootstrap CI (both systems answer the same questions, so
+question difficulty cancels out and the CI of the difference is narrower than two separate CIs):
+
+| Step | Accuracy | Refusals | Citation precision | Citation recall | Questions better / worse |
+|---|---|---|---|---|---|
+| + Full pages (vs baseline) | **+11.6 pts** (+6.2 to +17.1) | -13.8 pts (-19.8 to -8.0) | -0.7 pts (-4.6 to +3.1) | +2.8 pts (-0.4 to +6.3) | 22 / 3 |
+| + Router (vs full pages) | **+22.0 pts** (+14.0 to +30.7) | -25.3 pts (-32.7 to -18.0) | +13.4 pts (+6.9 to +20.2) | +21.3 pts (+15.3 to +27.7) | 41 / 8 |
+
+What each step is:
+- **Baseline:** dense top-8 chunks over all 84 filings, one LLM call.
+- **Full pages:** the same 8 chunks, but the model reads the whole page each chunk comes from
+  ("small-to-big" retrieval). Retrieval is unchanged, so the gain comes only from complete pages.
+- **Router:** before search, one cheap LLM call reads the question and a catalog of filings
+  (company, type, period) and picks the filings to search (always 1 in practice). Search then runs
+  only inside them. Evidence-page recall rises from 42.7% to 62.7%, close to the 67.3% upper bound
+  measured with the true filing name. End-to-end latency rises by about the router's 1.7 s.
 
 Run-to-run stability (baseline): the three runs scored within 1.3 points of each other, and only
 6 of 150 questions changed outcome. So one run is enough to screen a change; final numbers use 3.
@@ -85,6 +100,19 @@ lower bounds.
 **4. The judge looks reliable on the easy case.** On number answers it agrees with the ±1% code check 98.7% of the time.
 This does not yet show that it is reliable on sentence answers; that needs hand labels.
 
-Failure 2 is now addressed by full-page context (+11.6 pts). Next experiments:
-- Filter search by the company and year named in the question.
-- Keyword search fused with vector search, then a reranker.
+**5. Router misses (11 of 150).** Seven are an annual 10-K versus the Q4 earnings release of the
+same year (for example MGM 2022): both cover the fiscal year, and 4 of the 7 answers were still
+correct. Two questions name no company ("What drove the reduction in SG&A expense ... in FY2023?"),
+so no router can know it is Ulta Beauty. One names no year (Pfizer). One question got an empty
+route and fell back to searching all filings.
+
+**6. "Evidence missed" answers are often still right.** With the router, accuracy is 41% even when
+the labelled page is not in the top 8. The model reads another page of the right filing that
+repeats the number (for example the MD&A instead of the statement). This supports failure 3:
+the page-level metrics are lower bounds.
+
+Next experiments:
+- Let the router pick both the 10-K and the Q4 earnings release when a question is about a fiscal year.
+- Keyword search fused with vector search (reciprocal rank fusion), then a cross-encoder reranker,
+  for the 37% of questions whose evidence page is still not retrieved.
+- Three runs of the best configuration, and a stronger answer model, for the final comparison.

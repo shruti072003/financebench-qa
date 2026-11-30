@@ -79,3 +79,19 @@ def test_expand_to_pages_dedupes_and_keeps_rank(monkeypatch):
     hits = [Hit(1, "D", 5, "chunk a", 0.9), Hit(2, "D", 3, "chunk b", 0.8), Hit(3, "D", 5, "chunk c", 0.7)]
     out = dense.expand_to_pages(hits)
     assert [(h.page, h.text, h.score) for h in out] == [(5, "FULL PAGE 5", 0.9), (3, "FULL PAGE 3", 0.8)]
+
+
+def test_router_dedupes_caps_and_strips_usage_data(monkeypatch):
+    from fbqa.retrieval import router
+    monkeypatch.setattr(router, "catalog", lambda: (["A_2018_10K", "A_2019_10K", "B_2020_10K", "C_2021_10K"], "cat"))
+    captured = {}
+
+    def fake_call(model, system, user, schema, **kw):
+        captured["enum"] = schema["properties"]["documents"]["items"]["enum"]
+        return fake_result({"reasoning": "r", "documents": ["A_2018_10K", "A_2018_10K", "A_2019_10K", "B_2020_10K", "C_2021_10K"]})
+
+    monkeypatch.setattr(router, "call_json", fake_call)
+    r = router.route("q")
+    assert r.doc_names == ["A_2018_10K", "A_2019_10K", "B_2020_10K"]   # deduped, max 3, order kept
+    assert captured["enum"] == ["A_2018_10K", "A_2019_10K", "B_2020_10K", "C_2021_10K"]
+    assert "data" not in r.usage

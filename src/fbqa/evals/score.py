@@ -74,7 +74,9 @@ def score_run(run_dir: Path, use_judge: bool = True, workers: int = 4) -> dict:
     run_dir = Path(run_dir)
     cfg = json.loads((run_dir / "config.json").read_text())
     qs = {q.id: q for q in load_questions()}
-    retrieval = {r["id"]: r["hits"] for r in _read_jsonl(run_dir / "retrieval.jsonl")}
+    ret_rows = _read_jsonl(run_dir / "retrieval.jsonl")
+    retrieval = {r["id"]: r["hits"] for r in ret_rows}
+    routes = {r["id"]: r["route"] for r in ret_rows if "route" in r}
     answers = [a for p in sorted(run_dir.glob("answers_r*.jsonl")) for a in _read_jsonl(p)]
     ok_answers = [a for a in answers if a["ok"]]
 
@@ -90,6 +92,15 @@ def score_run(run_dir: Path, use_judge: bool = True, workers: int = 4) -> dict:
             "retrieval_page_hit": float(any((h["doc_name"], h["page"]) in evidence for h in hits)),
             "retrieval_doc_hit": float(any(h["doc_name"] == q.doc_name for h in hits)),
         }
+        rt = routes.get(a["id"])
+        if rt is not None:
+            # Router accuracy: did it pick the filing FinanceBench labels as the source?
+            row["route_hit"] = float(q.doc_name in rt["doc_names"])
+            row["route_n_docs"] = len(rt["doc_names"])
+            row["route_failed"] = "error" in rt
+            ru = rt.get("usage") or {}
+            row["route_cost"] = ru.get("cost_usd", 0.0) if a["run"] == 0 else 0.0  # routed once, shared by runs
+            row["route_latency"] = ru.get("latency_s")
         if not a["ok"]:
             row.update(correct=NAN, method="error")
             rows.append(row)
@@ -163,6 +174,8 @@ def summarize(rows: list[dict], cfg: dict, n_judge_errors: int = 0) -> dict:
 
     n_q = len(ids)
     answer_cost = sum(r.get("answer_cost", 0) or 0 for r in ok)
+    route_rows = [r for r in rows if "route_hit" in r and r["run"] == 0]
+    route_cost = sum(r.get("route_cost", 0) or 0 for r in route_rows)
     judge_cost = sum(r.get("judge_cost", 0) or 0 for r in ok)
     return {
         "name": cfg["name"], "model": cfg["model"], "effort": cfg["effort"], "k": cfg["k"],
@@ -189,6 +202,12 @@ def summarize(rows: list[dict], cfg: dict, n_judge_errors: int = 0) -> dict:
         "answer_cost_total": answer_cost,
         "answer_cost_per_question": answer_cost / max(len(ok), 1),
         "judge_cost_total": judge_cost,
+        "route": cfg.get("route", "none"),
+        "route_accuracy": mean(r["route_hit"] for r in route_rows) if route_rows else None,
+        "route_mean_docs": mean(r["route_n_docs"] for r in route_rows) if route_rows else None,
+        "route_failures": sum(1 for r in route_rows if r["route_failed"]),
+        "route_cost_per_question": route_cost / max(len(route_rows), 1) if route_rows else 0.0,
+        "route_latency_p50_s": percentile([r.get("route_latency") for r in route_rows], 50) if route_rows else None,
         "latency_p50_s": percentile([r.get("answer_latency") for r in ok], 50),
         "latency_p95_s": percentile([r.get("answer_latency") for r in ok], 95),
         "mean_input_tokens": mean(r.get("input_tokens") for r in ok),
@@ -206,7 +225,7 @@ def _ci(d) -> str:
 
 def to_markdown(s: dict) -> str:
     lines = [
-        f'## {s["name"]}: {s["model"]} (effort {s["effort"]}, k={s["k"]}, expand={s.get("expand", "none")})',
+        f'## {s["name"]}: {s["model"]} (effort {s["effort"]}, k={s["k"]}, expand={s.get("expand", "none")}, route={s.get("route", "none")})',
         "",
         f'{s["n_questions"]} questions x {s["n_runs"]} run(s). Errors: {s["n_errors"]} answer, '
         f'{s["n_judge_errors"]} judge, {s["n_unscored"]} unscored.',
@@ -231,7 +250,15 @@ def to_markdown(s: dict) -> str:
         f'| False refusals (all questions are answerable) | {_pct(s["false_refusal_rate"])} |',
         f'| Judge agrees with ±1% code score (n={s["n_judge_vs_numeric"]}) | {_pct(s["judge_vs_numeric_agreement"])} |',
         f'| Cost per question (answer) | ${s["answer_cost_per_question"]:.4f} |',
-        f'| Total cost (answer + judge) | ${s["answer_cost_total"] + s["judge_cost_total"]:.2f} |',
+    ]
+    if s.get("route_accuracy") is not None:
+        lines += [
+            f'| Router picked the labelled filing | {_pct(s["route_accuracy"])} (mean {s["route_mean_docs"]:.1f} filings, {s["route_failures"]} failures) |',
+            f'| Cost per question (router) | ${s["route_cost_per_question"]:.4f} |',
+            f'| Router latency p50 | {s["route_latency_p50_s"]:.1f}s |',
+        ]
+    lines += [
+        f'| Total cost (router + answer + judge) | ${s["answer_cost_total"] + s["judge_cost_total"] + s.get("route_cost_per_question", 0) * s["n_questions"]:.2f} |',
         f'| Latency p50 / p95 | {s["latency_p50_s"]:.1f}s / {s["latency_p95_s"]:.1f}s |',
         f'| Mean tokens in / out | {s["mean_input_tokens"]:.0f} / {s["mean_output_tokens"]:.0f} |',
     ]

@@ -33,14 +33,28 @@ def _db():
     return _conn
 
 
-def search(query: str, k: int = config.TOP_K) -> list[Hit]:
+def search(query: str, k: int = config.TOP_K, doc_names: list[str] | None = None) -> list[Hit]:
+    """Top-k chunks by cosine similarity, optionally only inside `doc_names`."""
     vec = embed_query(query)
-    # <=> is pgvector's cosine DISTANCE (0 = same direction). Similarity = 1 - distance.
-    rows = _db().execute(
-        """SELECT id, doc_name, page, text, 1 - (embedding <=> %s) AS score
-           FROM chunks ORDER BY embedding <=> %s LIMIT %s""",
-        (vec, vec, k),
-    ).fetchall()
+    if not doc_names:
+        # <=> is pgvector's cosine DISTANCE (0 = same direction). Similarity = 1 - distance.
+        # This uses the HNSW index: approximate, but fast over all 50k chunks.
+        rows = _db().execute(
+            """SELECT id, doc_name, page, text, 1 - (embedding <=> %s) AS score
+               FROM chunks ORDER BY embedding <=> %s LIMIT %s""",
+            (vec, vec, k),
+        ).fetchall()
+    else:
+        # Filtered search is EXACT on purpose. An HNSW scan finds its nearest candidates
+        # first and filters after, so a selective filter can return fewer than k rows.
+        # MATERIALIZED makes Postgres filter first; a few thousand rows scan in milliseconds.
+        rows = _db().execute(
+            """WITH c AS MATERIALIZED (
+                   SELECT id, doc_name, page, text, embedding FROM chunks WHERE doc_name = ANY(%s))
+               SELECT id, doc_name, page, text, 1 - (embedding <=> %s) AS score
+               FROM c ORDER BY embedding <=> %s LIMIT %s""",
+            (doc_names, vec, vec, k),
+        ).fetchall()
     return [Hit(*r) for r in rows]
 
 

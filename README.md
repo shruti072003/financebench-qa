@@ -30,7 +30,9 @@ uv run python -m fbqa.ingest.build_index        # parse, chunk, embed (about 25 
 uv run python -m fbqa.evals.retrieval_eval      # free: retrieval recall@k
 export OPENAI_API_KEY=...                        # or put it in .env (see .env.example)
 uv run python -m fbqa.evals.run --name naive --limit 5   # smoke test (a few cents)
-uv run python -m fbqa.evals.run --name naive --runs 3    # full eval
+uv run python -m fbqa.evals.run --name naive --runs 3    # full eval, baseline settings
+uv run python -m fbqa.evals.run --name best --route llm --expand page   # router + full pages
+uv run python -m fbqa.evals.compare runs/<a> runs/<b>    # paired comparison of two runs
 uv run pytest                                   # unit tests, no network
 ```
 
@@ -51,7 +53,7 @@ Defaults: `gpt-5.6-luna` answers, `gpt-5.6-terra` judges (a different, stronger 
 |---|---|
 | `src/fbqa/data.py` | Load questions, download PDFs |
 | `src/fbqa/ingest/` | PDF to page-tagged chunks, build the index |
-| `src/fbqa/retrieval/` | Embeddings and search |
+| `src/fbqa/retrieval/` | Embeddings, search (optionally inside chosen filings), full-page expansion, LLM router |
 | `src/fbqa/agent/` | Answer generation (baseline: one retrieval + one call) |
 | `src/fbqa/llm.py`, `src/fbqa/providers/` | One `call_json` interface over OpenAI and Anthropic: JSON output, tokens, cost, latency |
 | `src/fbqa/evals/` | Runner, scorer, ±1% numeric check, LLM judge, bootstrap CIs |

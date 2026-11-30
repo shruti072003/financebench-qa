@@ -31,6 +31,7 @@ TOP_K = int(os.getenv("TOP_K", "8"))
 # Models. The provider is chosen from the model name: "gpt-..." -> OpenAI, "claude-..." -> Anthropic.
 ANSWER_MODEL = os.getenv("ANSWER_MODEL", "gpt-5.6-luna")
 JUDGE_MODEL = os.getenv("JUDGE_MODEL", "gpt-5.6-terra")
+ROUTER_MODEL = os.getenv("ROUTER_MODEL", "gpt-5.6-luna")
 ANSWER_EFFORT = os.getenv("ANSWER_EFFORT", "medium")
 JUDGE_EFFORT = os.getenv("JUDGE_EFFORT", "medium")
 
