@@ -21,4 +21,4 @@ def embed_passages(texts: list[str], batch_size: int = 64) -> np.ndarray:
 
 
 def embed_query(text: str) -> np.ndarray:
-    return model().encode(config.EMBED_QUERY_PREFIX + text, normalize_embeddings=True)
+    return model().encode(config.EMBED_QUERY_PREFIX + text, normalize_embeddings=True, show_progress_bar=False)

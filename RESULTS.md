@@ -309,6 +309,34 @@ Limits:
 
 Cost of this section (verifier calls + re-scoring): about $0.40.
 
+## MCP server
+
+`src/fbqa/mcp_server.py` exposes the agent's research tools over the Model Context Protocol (official
+Python SDK 2.x, stdio transport): `list_filings`, `search`, `get_page`, `calculate`, and a
+`filings://catalog` resource. The tools call the same code as the agent. All are annotated read-only;
+bad input (unknown filing, page out of range, code in `calculate`) returns an MCP error result the
+client can recover from; search and page text carry a note that it is untrusted data.
+
+Checks:
+- 6 protocol tests through the SDK's in-process client (tool list, schemas, annotations, errors, resource).
+- End-to-end over stdio, as Claude Code would start it (`scripts/mcp_smoke.py`): connect 2.3 s,
+  first search 1.1 s (includes loading the embedding model), other calls under 0.05 s. All library
+  output goes to stderr, so the protocol stream on stdout stays clean.
+- **The agent as an MCP client** (`agent/mcp_bridge.py`): the agent discovers the tools from the
+  server at runtime (MCP schemas converted to OpenAI function tools) and calls them over stdio.
+  On a fixed random sample of 20 questions, compared with the direct agent on the same questions:
+
+| Same 20 questions | Direct tools | Over MCP |
+|---|---|---|
+| Accuracy | 75.0% | 75.0% (0 better, 0 worse) |
+| Mean tool calls | 5.2 | 6.2 (it sometimes calls `list_filings`, which only the server offers) |
+| Latency p50 / p95 | 11.3 s / 24.7 s | 12.2 s / 18.1 s |
+| Cost per question | $0.0028 | $0.0028 |
+
+Notes: OpenAI's strict schema mode is off for MCP-discovered tools, because MCP schemas have optional
+parameters, which strict mode does not allow. The client learns which pages the agent saw from the
+`[FILING p.N]` labels in tool results, so citation checking still works.
+
 ## What failed and why
 
 **1. The main failure is refusal, not hallucination.** In the baseline, the model refuses 60% of the time. When it does answer,

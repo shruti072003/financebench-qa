@@ -62,6 +62,7 @@ def main() -> None:
                     help="plant the prompt injections from this file (default data/injections.jsonl)")
     ap.add_argument("--defense", choices=["none", "delimit", "detect"], default="delimit",
                     help="agent prompt-injection defense")
+    ap.add_argument("--mcp", action="store_true", help="agent: call the tools through the MCP server (stdio)")
     ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--limit", type=int, help="only the first N questions")
     ap.add_argument("--ids", nargs="*", help="only these financebench_ids")
@@ -79,7 +80,7 @@ def main() -> None:
         run_dir.mkdir(parents=True)
         cfg = {
             "name": args.name, "questions": args.questions, "pipeline": args.pipeline,
-            "injections": args.injections, "defense": args.defense, "model": args.model, "effort": args.effort,
+            "injections": args.injections, "defense": args.defense, "mcp": args.mcp, "model": args.model, "effort": args.effort,
             "k": args.k, "expand": args.expand, "route": args.route,
             "router_model": config.ROUTER_MODEL if args.route == "llm" else None,
             "routes_from": args.routes_from, "runs": args.runs, "limit": args.limit, "ids": args.ids,
@@ -142,6 +143,10 @@ def main() -> None:
 
     # Stage 2: answers. Network-bound, so several run in parallel.
     lock = threading.Lock()
+    bridge = None
+    if cfg.get("mcp"):
+        from fbqa.agent.mcp_bridge import MCPToolBridge
+        bridge = MCPToolBridge()  # one MCP session (one server process) shared by all workers
     for r in range(cfg["runs"]):
         path = run_dir / f"answers_r{r}.jsonl"
         done = {a["id"] for a in _read_jsonl(path)}
@@ -154,7 +159,7 @@ def main() -> None:
             try:
                 if cfg.get("pipeline") == "agent":
                     a = run_agent(q.question, AgentConfig(model=cfg["model"], effort=cfg["effort"],
-                                                          defense=cfg.get("defense", "delimit")))
+                                                          defense=cfg.get("defense", "delimit")), mcp=bridge)
                 else:
                     a = naive.answer(q.question, retrieved[q.id], model=cfg["model"], effort=cfg["effort"])
                 return {"id": q.id, "run": r, "ok": True, **a.to_dict(), "wall_s": time.perf_counter() - t0}
@@ -173,6 +178,8 @@ def main() -> None:
         if errors:
             print(f"run {r}: {errors} errors (see {path.name}); finish with --resume after fixing the cause")
 
+    if bridge is not None:
+        bridge.close()
     print(f"Answers saved in {run_dir}")
     if not args.no_score:
         if cfg.get("questions") == "unanswerable":

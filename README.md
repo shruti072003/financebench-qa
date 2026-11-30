@@ -54,6 +54,19 @@ question ─► embed ─► top-8 chunks by cosine similarity ─► LLM (JSON:
 Models are chosen by name (`--model gpt-5.6-luna`, `--model claude-haiku-5-5`); the provider follows from the name.
 Defaults: `gpt-5.6-luna` answers, `gpt-5.6-terra` judges (a different, stronger model than the one it grades).
 
+## MCP server
+
+The agent's tools are also an MCP server (`src/fbqa/mcp_server.py`, official `mcp` SDK 2.x, stdio):
+`list_filings`, `search`, `get_page`, `calculate`, plus a `filings://catalog` resource. All tools are
+read-only, validate their input, return MCP error results on bad input, and label document text as
+untrusted. Postgres must be running (`docker compose up -d`).
+
+```bash
+claude mcp add financebench -- uv run --directory ~/financebench-qa python -m fbqa.mcp_server   # Claude Code
+uv run python scripts/mcp_smoke.py                                    # end-to-end check over stdio
+uv run python -m fbqa.evals.run --name agent-mcp --pipeline agent --mcp   # the agent as an MCP client
+```
+
 ## Layout
 
 | Path | Purpose |
@@ -62,6 +75,7 @@ Defaults: `gpt-5.6-luna` answers, `gpt-5.6-terra` judges (a different, stronger 
 | `src/fbqa/ingest/` | PDF to page-tagged chunks, build the index |
 | `src/fbqa/retrieval/` | Embeddings, search (optionally inside chosen filings), full-page expansion, LLM router |
 | `src/fbqa/agent/` | `naive.py`: one retrieval + one call. `tools.py` + `harness.py`: tool-using agent (search, get_page, calculate, final_answer) with step, tool and time budgets |
+| `src/fbqa/mcp_server.py`, `src/fbqa/agent/mcp_bridge.py` | MCP server for the tools; client bridge that lets the agent discover and call them over MCP |
 | `src/fbqa/llm.py`, `src/fbqa/providers/` | One `call_json` interface over OpenAI and Anthropic: JSON output, tokens, cost, latency |
 | `src/fbqa/evals/` | Runner, scorer, ±1% numeric check, LLM judge, bootstrap CIs |
 | `src/fbqa/guards/` | Injection test harness, input filter (detector), output filter, consistency check against content poisoning |

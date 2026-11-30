@@ -84,7 +84,9 @@ def _wrap(name: str, text: str) -> str:
     return f'<tool_result tool="{name}">\n{text}\n</tool_result>'
 
 
-def run_agent(question: str, cfg: AgentConfig | None = None, client=None) -> AgentAnswer:
+def run_agent(question: str, cfg: AgentConfig | None = None, client=None, mcp=None) -> AgentAnswer:
+    """mcp: an MCPToolBridge. When given, the research tools are discovered from and called on an
+    MCP server; only final_answer stays local (it is the harness's own output channel)."""
     cfg = cfg or AgentConfig()
     client = client or openai_api.client()
     _, cat = catalog()
@@ -92,6 +94,8 @@ def run_agent(question: str, cfg: AgentConfig | None = None, client=None) -> Age
     n_scrubbed = 0
     items: list = [{"role": "user", "content": question}]  # the conversation, as Responses API items
     tools = tool_specs()
+    if mcp is not None:
+        tools = mcp.specs() + [t for t in tools if t["name"] == "final_answer"]
     session = Session()
     trace: list[dict] = []
     tot = {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cost_usd": 0.0, "llm_calls": 0}
@@ -147,7 +151,13 @@ def run_agent(question: str, cfg: AgentConfig | None = None, client=None) -> Age
             else:
                 n_tools += 1
                 try:
-                    result = run_tool(session, c.name, args)
+                    if mcp is not None:
+                        result = mcp.call(c.name, args)
+                        session.seen |= mcp.pages_in(result)
+                        if c.name == "get_page":
+                            session.opened |= mcp.pages_in(result)
+                    else:
+                        result = run_tool(session, c.name, args)
                 except Exception as e:  # a broken tool must not kill the run
                     result = f"Error: {type(e).__name__}: {e}"
                 if cfg.defense == "detect":
