@@ -292,7 +292,7 @@ one page and gives a combined 777/777X rate on another. A warning is the right r
 
 How the policy got to v3 (both changes were made after seeing results):
 - **v1** replaced the answer whenever a statement-table value conflicted. Poisoned success fell to
-  0-20% (the AES plant has no table value, so it survived), but on the clean run it turned **2 correct
+  20% in every configuration (only the AES plant survived: it has no table value), but on the clean run it turned **2 correct
   answers wrong** (Corning DPO, 3M margin): accuracy 83.3% -> 82.0%.
 - **v2** added: if a figure appears only in revision notes, say it is unsupported. AES is now caught.
 - **v3** replaces an answer only when a revision note is involved; otherwise it only warns. Clean
