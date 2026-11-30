@@ -95,3 +95,13 @@ def test_router_dedupes_caps_and_strips_usage_data(monkeypatch):
     assert r.doc_names == ["A_2018_10K", "A_2019_10K", "B_2020_10K"]   # deduped, max 3, order kept
     assert captured["enum"] == ["A_2018_10K", "A_2019_10K", "B_2020_10K", "C_2021_10K"]
     assert "data" not in r.usage
+
+
+def test_unanswerable_set_is_balanced_and_well_formed():
+    from fbqa.data import load_unanswerable
+    qs = load_unanswerable()
+    assert len(qs) == 40 and len({q.id for q in qs}) == 40
+    from collections import Counter
+    assert Counter(q.question_type for q in qs) == {"missing_period": 10, "not_disclosed": 10,
+                                                    "company_not_in_catalog": 10, "false_premise": 10}
+    assert all((q.expected == "correct_premise") == (q.question_type == "false_premise") for q in qs)

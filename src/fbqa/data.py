@@ -31,6 +31,7 @@ class Question:
     question_type: str  # metrics-generated | domain-relevant | novel-generated
     question_reasoning: str | None
     evidence: list[Evidence] = field(default_factory=list)
+    expected: str | None = None  # unanswerable set only: "refuse" or "correct_premise"
 
     @property
     def evidence_pages(self) -> set[tuple[str, int]]:
@@ -60,6 +61,20 @@ def load_questions(path=config.QUESTIONS_FILE) -> list[Question]:
                 ],
             )
         )
+    return out
+
+
+UNANSWERABLE_FILE = config.DATA_DIR / "unanswerable.jsonl"
+
+
+def load_unanswerable(path=UNANSWERABLE_FILE) -> list[Question]:
+    """Questions the filings cannot answer. `answer` holds the reason, for the judge."""
+    out = []
+    for line in path.read_text().splitlines():
+        r = json.loads(line)
+        out.append(Question(id=r["id"], company=r["company"], doc_name="", doc_type="", doc_period=0,
+                            question=r["question"], answer=r["reason"], question_type=r["type"],
+                            question_reasoning=None, evidence=[], expected=r["expected"]))
     return out
 
 

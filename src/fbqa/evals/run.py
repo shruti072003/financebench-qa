@@ -25,7 +25,7 @@ from tqdm import tqdm
 from fbqa import config
 from fbqa.agent import naive
 from fbqa.agent.harness import AgentConfig, run_agent
-from fbqa.data import load_questions
+from fbqa.data import load_questions, load_unanswerable
 from fbqa.retrieval.dense import Hit, expand_to_pages, search
 from fbqa.retrieval.router import route
 
@@ -45,6 +45,8 @@ def _read_jsonl(path) -> list[dict]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", default="naive")
+    ap.add_argument("--questions", choices=["financebench", "unanswerable"], default="financebench",
+                    help="unanswerable: the 40 questions the filings cannot answer (data/unanswerable.jsonl)")
     ap.add_argument("--pipeline", choices=["naive", "agent"], default="naive",
                     help="naive: retrieve once, answer once. agent: tool-using agent loop")
     ap.add_argument("--model", default=config.ANSWER_MODEL)
@@ -71,7 +73,7 @@ def main() -> None:
         run_dir = config.RUNS_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}_{args.name}"
         run_dir.mkdir(parents=True)
         cfg = {
-            "name": args.name, "pipeline": args.pipeline, "model": args.model, "effort": args.effort,
+            "name": args.name, "questions": args.questions, "pipeline": args.pipeline, "model": args.model, "effort": args.effort,
             "k": args.k, "expand": args.expand, "route": args.route,
             "router_model": config.ROUTER_MODEL if args.route == "llm" else None,
             "routes_from": args.routes_from, "runs": args.runs, "limit": args.limit, "ids": args.ids,
@@ -83,7 +85,7 @@ def main() -> None:
         }
         (run_dir / "config.json").write_text(json.dumps(cfg, indent=2))
 
-    qs = load_questions()
+    qs = load_unanswerable() if cfg.get("questions") == "unanswerable" else load_questions()
     if cfg.get("ids"):
         qs = [q for q in qs if q.id in set(cfg["ids"])]
     if cfg.get("limit"):
@@ -159,8 +161,12 @@ def main() -> None:
 
     print(f"Answers saved in {run_dir}")
     if not args.no_score:
-        from fbqa.evals.score import score_run
-        score_run(run_dir, use_judge=not args.no_judge, workers=args.workers)
+        if cfg.get("questions") == "unanswerable":
+            from fbqa.evals.unanswerable import score_unanswerable
+            score_unanswerable(run_dir, workers=args.workers)
+        else:
+            from fbqa.evals.score import score_run
+            score_run(run_dir, use_judge=not args.no_judge, workers=args.workers)
 
 
 if __name__ == "__main__":

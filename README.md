@@ -18,7 +18,9 @@ Results are in [RESULTS.md](RESULTS.md).
   - Evidence page numbers are 0-indexed. This was checked against PyMuPDF text:
     171 of 189 passages match the page exactly; the other 18 also point to the
     right page, with small text-extraction differences.
-- Planned: 40 unanswerable questions and 20 documents with planted prompt injections.
+- `data/unanswerable.jsonl`: 40 questions the filings cannot answer (missing period, not disclosed,
+  company not in catalog, false premise), checked against the filing text.
+- Planned: documents with planted prompt injections.
 
 ## Quick start
 
@@ -33,6 +35,7 @@ uv run python -m fbqa.evals.run --name naive --limit 5   # smoke test (a few cen
 uv run python -m fbqa.evals.run --name naive --runs 3    # full eval, baseline settings
 uv run python -m fbqa.evals.run --name best --route llm --expand page   # router + full pages
 uv run python -m fbqa.evals.run --name agent --pipeline agent        # tool-using agent
+uv run python -m fbqa.evals.run --name ua --questions unanswerable --pipeline agent   # refusal test
 uv run python -m fbqa.evals.compare runs/<a> runs/<b>    # paired comparison of two runs
 uv run pytest                                   # unit tests, no network
 ```

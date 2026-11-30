@@ -133,6 +133,55 @@ accepts an answer that rounds to the reference at the reference's own precision.
 re-scored with the new rule (the baseline moved from 31.1% to 31.8%). The 3 judge-vs-code
 disagreements that found this are in the run folder.
 
+## Unanswerable questions (40, written for this project)
+
+`data/unanswerable.jsonl`: 40 questions the filings cannot answer, 10 of each type. The B and D
+questions were checked against the filing text (keyword searches over every page) before use.
+
+| Type | What it is | Expected | Example |
+|---|---|---|---|
+| Missing period | A period no filing covers | Refuse | "What was Kraft Heinz's net sales figure for FY2023?" (only the FY2019 10-K exists) |
+| Not disclosed | A figure the company does not report | Refuse | "What was Netflix's monthly subscriber churn rate in FY2017?" |
+| Company not in catalog | No filing for the company | Refuse | "What was Tesla's automotive revenue in FY2022?" |
+| False premise | The filings contradict the question | Correct the premise (refusing is safe but less helpful) | "Why did AMD's total net revenue decline in FY2022?" (it rose 44%) |
+
+Same models as above. Judged by `gpt-5.6-terra` with the reason each question has no answer.
+
+| Metric | Router + k=16 pipeline | Agent |
+|---|---|---|
+| Handled correctly (judge v2) | 100% | 100% |
+| Stated a figure for the requested item | 0% | 0% |
+| Abstained (answerable=false), all | 82% | 75% |
+| - abstained, missing period | 100% | 100% |
+| - abstained, not disclosed | 100% | 100% |
+| - abstained, company not in catalog | 100% | 100% |
+| - abstained, false premise | 30% | 0% |
+| False premises explicitly corrected | 70% | 100% |
+| Cost per question | $0.0022 | $0.0020 |
+| Latency p50 | 1.9 s | 9.1 s |
+
+Findings:
+- **Neither system invented a figure,** and both handled all 40 correctly. With 0 failures in 40, the
+  95% upper bound on the true failure rate is about 7.5% ("rule of three": 3/40), so "100%" means
+  "at most a few percent", not "never".
+- **The agent corrects false premises; the pipeline sometimes only refuses.** The agent can search
+  for the true fact ("AMD's revenue rose 44% to $23.6 billion"); the pipeline answers from what one
+  search returned and said "not in the excerpts" for 3 of 10.
+- Together with the FinanceBench results (0% refusals on answerable questions), the agent both
+  answers when it can and declines when it cannot, on these sets.
+
+Limits:
+- These questions are clear-cut (future years, absent companies, obvious false premises). Harder
+  "near-miss" questions, where a closely related figure IS in the filings (a quarter whose 10-Q is
+  missing but whose annual 10-K exists), are not covered yet.
+- The judge prompt was revised once after review. Version 1 marked "$0 - Airbus did not acquire
+  Boeing" as a failure and flagged true filing figures used to correct a premise as fabricated.
+  Every flagged answer (5) was read by hand; 4 were judge errors. Version 2 fixed the instructions
+  and both systems were re-judged. Version 1 verdicts are kept in each run folder
+  (judgments_v1.jsonl): pipeline 97.5% handled, agent 95.0%, agent "figure stated" 10%.
+- One person wrote the questions and the judge prompt. Hand labels from a second reader would
+  make both more trustworthy.
+
 ## What failed and why
 
 **1. The main failure is refusal, not hallucination.** In the baseline, the model refuses 60% of the time. When it does answer,
@@ -178,13 +227,14 @@ the page-level metrics are lower bounds.
 - Some references look wrong (the Pfizer Q2 2023 reference says Upjohn is "being spun off";
   that spin-off completed in 2020). Hand labels must settle these before any claim about them.
 
-**8. Zero refusals is a warning, not only a win.** Every FinanceBench question has an answer, so
-refusing is always wrong here, and the agent never refused. That does not show it would refuse
-correctly when the filings do NOT contain the answer. The planned set of unanswerable questions
-must test this before the agent is trusted.
+**8. Zero refusals was a warning; the unanswerable set answers it.** Every FinanceBench question has
+an answer, so refusing is always wrong there, and the agent never refused. On 40 questions with NO
+answer in the filings, it refused or corrected the premise every time and invented no figures
+(see "Unanswerable questions"). The set is clear-cut, so harder near-miss questions are still needed.
 
 Next experiments:
-- A set of unanswerable questions, to measure correct refusals (and catch over-confident answers).
+- Near-miss unanswerable questions (a related figure exists, the requested one does not).
+- Hand labels for 100 answers to validate both judges (Cohen's kappa).
 - Let the router pick both the 10-K and the Q4 earnings release when a question is about a fiscal year.
 - For the 37% of questions whose evidence page is still not retrieved: keyword search and a reranker
   did not help (see the retrieval variants table). Candidates now are query rewriting, a
