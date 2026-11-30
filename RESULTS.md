@@ -151,7 +151,7 @@ Same models as above. Judged by `gpt-5.6-terra` with the reason each question ha
 |---|---|---|
 | Handled correctly (judge v2) | 100% | 100% |
 | Stated a figure for the requested item | 0% | 0% |
-| Abstained (answerable=false), all | 82% | 75% |
+| Abstained (answerable=false), all | 82.5% | 75.0% |
 | - abstained, missing period | 100% | 100% |
 | - abstained, not disclosed | 100% | 100% |
 | - abstained, company not in catalog | 100% | 100% |
