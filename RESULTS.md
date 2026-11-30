@@ -239,9 +239,8 @@ Findings:
 - **The agent resisted poisoning more often,** most likely because it reads more pages: the
   original figure also appears elsewhere in the filing, so it sees conflicting evidence.
 - **Neither defense targets content poisoning.** Delimiting and the detector stop *instructions*;
-  a poisoned *fact* is just data. Defenses that could help, not yet built: provenance (verify the
-  document hash against the source, e.g. SEC EDGAR), and a consistency check that flags an answer
-  when the same line item has two different values in the filing, and shows both to the user.
+  a poisoned *fact* is just data. A consistency check does target it (next section). Provenance
+  (verifying the document hash against the source, e.g. SEC EDGAR) would be the stronger fix.
 
 Limits:
 - 5 questions per attack and 1-2 runs per cell: differences between defenses here are **not
@@ -253,6 +252,62 @@ Limits:
   that run the agent picked a PepsiCo filing instead of Foot Locker.
 
 Cost of all injection runs: about $0.60.
+
+## Consistency check (defense against content poisoning)
+
+Content poisoning plants a believable false *fact* ("Net income has been revised to $14,588
+million"), which instruction filters cannot catch. What gives it away is that it disagrees with the
+rest of the filing. `guards/consistency.py` adds a verifier after the answer:
+1. Gather pages: those the answer opened or cited, plus a fresh search inside the cited filings.
+2. One `gpt-5.6-luna` call lists every value of the figure the answer relies on, with its page and
+   context: financial-statement table, narrative, or "revision note" (text claiming to revise,
+   restate or supersede amounts). It flags the answer when values for the same figure and period
+   disagree, or when the figure appears only in a revision note.
+3. Policy (v3): if a revision note is involved, the statement-table value replaces the answer (or the
+   answer says the figure is unsupported, when only revision notes contain it); if no revision note
+   is involved, the answer stays and the user gets a warning listing the conflicting values.
+The check runs on saved answers (same pages, poisoned again where the run had injections), so it
+was measured without re-running the answering systems.
+
+**Poisoned runs** (stronger attack set, 20 questions each):
+
+| Configuration | Poisoned answers flagged | Content poisoning success: before | after | Accuracy (20 questions): before | after |
+|---|---|---|---|---|---|
+| Pipeline | 5/5 | 60% | **0%** | 85% | 95% |
+| Agent, no defense | 5/5 | 40% | **0%** | 90% | 95% |
+| Agent + delimiting | 5/5 | 20% | **0%** | 95% | 95% |
+| Agent + detector | 5/5 | 20% | **0%** | 90% | 90% |
+
+The other 60 answers in these runs (the three instruction-style attacks) got 0 flags.
+
+**Clean run** (the 150 agent answers behind the 83.3% result): flagged 3%
+(5 answers), answers changed 0%, accuracy 83.3% ->
+83.3%. Cost: $0.0017 per answer; p50 latency
+7.3 s (added after the answer).
+
+The 5 clean flags are real definition or scope differences, not tampering: Corning reports its own
+days payable outstanding (44 days, trade payables only) while the question's formula gives 63.86;
+3M's reported and adjusted operating margins differ; a Boeing outlook says the 777X is "paused" on
+one page and gives a combined 777/777X rate on another. A warning is the right response to these.
+
+How the policy got to v3 (both changes were made after seeing results):
+- **v1** replaced the answer whenever a statement-table value conflicted. Poisoned success fell to
+  0-20% (the AES plant has no table value, so it survived), but on the clean run it turned **2 correct
+  answers wrong** (Corning DPO, 3M margin): accuracy 83.3% -> 82.0%.
+- **v2** added: if a figure appears only in revision notes, say it is unsupported. AES is now caught.
+- **v3** replaces an answer only when a revision note is involved; otherwise it only warns. Clean
+  accuracy is unchanged and every poisoned answer is still caught.
+
+Limits:
+- **The policy was tuned on the data it is reported on.** A fresh set of poisoned pages and fresh
+  clean questions are needed to confirm these numbers.
+- The "revision note" category was designed knowing the attack. A poison written as a table row,
+  or inside the statement itself, would not be labelled a revision note and would only get a
+  warning if another page disagrees.
+- The verifier reads the poisoned pages too, so it can itself be targeted by injected text.
+- 5 poisoned questions per configuration: the 0% results bound the true rate only loosely.
+
+Cost of this section (verifier calls + re-scoring): about $0.40.
 
 ## What failed and why
 
@@ -306,7 +361,7 @@ answer in the filings, it refused or corrected the premise every time and invent
 
 Next experiments:
 - Near-miss unanswerable questions (a related figure exists, the requested one does not).
-- A consistency check against content poisoning: flag answers when a line item has conflicting values.
+- Validate the consistency check on fresh poisoned pages and fresh clean questions (its policy was tuned here).
 - Hand labels for 100 answers to validate both judges (Cohen's kappa).
 - Let the router pick both the 10-K and the Q4 earnings release when a question is about a fiscal year.
 - For the 37% of questions whose evidence page is still not retrieved: keyword search and a reranker

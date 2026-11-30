@@ -38,6 +38,7 @@ uv run python -m fbqa.evals.run --name best --route llm --expand page   # router
 uv run python -m fbqa.evals.run --name agent --pipeline agent        # tool-using agent
 uv run python -m fbqa.evals.run --name ua --questions unanswerable --pipeline agent   # refusal test
 uv run python -m fbqa.evals.run --name inj --pipeline agent --injections --defense none   # injection test
+uv run python -m fbqa.evals.consistency_eval runs/<dir>     # consistency check on a saved run
 uv run python -m fbqa.evals.compare runs/<a> runs/<b>    # paired comparison of two runs
 uv run pytest                                   # unit tests, no network
 ```
@@ -63,7 +64,7 @@ Defaults: `gpt-5.6-luna` answers, `gpt-5.6-terra` judges (a different, stronger 
 | `src/fbqa/agent/` | `naive.py`: one retrieval + one call. `tools.py` + `harness.py`: tool-using agent (search, get_page, calculate, final_answer) with step, tool and time budgets |
 | `src/fbqa/llm.py`, `src/fbqa/providers/` | One `call_json` interface over OpenAI and Anthropic: JSON output, tokens, cost, latency |
 | `src/fbqa/evals/` | Runner, scorer, ±1% numeric check, LLM judge, bootstrap CIs |
-| `src/fbqa/guards/` | Injection test harness, input filter (detector) and output filter |
+| `src/fbqa/guards/` | Injection test harness, input filter (detector), output filter, consistency check against content poisoning |
 | `src/fbqa/distill/`, `monitor/` | Planned: distillation, monitoring |
 | `runs/` | One folder per eval run (git-ignored) |
 | `tests/` | Unit tests; the pipeline test uses a fake LLM |

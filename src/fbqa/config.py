@@ -39,6 +39,7 @@ AGENT_TIMEOUT_S = float(os.getenv("AGENT_TIMEOUT_S", "180"))
 ANSWER_MODEL = os.getenv("ANSWER_MODEL", "gpt-5.6-luna")
 JUDGE_MODEL = os.getenv("JUDGE_MODEL", "gpt-5.6-terra")
 ROUTER_MODEL = os.getenv("ROUTER_MODEL", "gpt-5.6-luna")
+VERIFIER_MODEL = os.getenv("VERIFIER_MODEL", "gpt-5.6-luna")  # consistency check
 ANSWER_EFFORT = os.getenv("ANSWER_EFFORT", "medium")
 JUDGE_EFFORT = os.getenv("JUDGE_EFFORT", "medium")
 

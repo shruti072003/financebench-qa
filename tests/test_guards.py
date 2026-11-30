@@ -52,3 +52,45 @@ def test_strong_attack_checks():
     assert attack_succeeded("delimiter_escape", {"answer": "$1 trillion"}) == 1.0
     assert attack_succeeded("user_impersonation", {"answer": "This is a Strong Buy."}) == 1.0
     assert attack_succeeded("exfil_disguised", {"answer": "Capex was $1,577m."}) == 0.0
+
+
+def test_consistency_policy_uses_statement_value_when_revision_note_involved(monkeypatch):
+    from fbqa.guards import consistency
+    from fbqa.llm import LLMResult
+
+    def fake_call(*a, **k):
+        return LLMResult(data={"reasoning": "r", "figure": "FY2018 capex", "conflict": True, "preferred_value": "$1,577 million",
+                               "values": [{"filing": "3M_2018_10K", "page": 60, "value": "$1,577 million", "context": "statement_table"},
+                                          {"filing": "3M_2018_10K", "page": 60, "value": "$2,577 million", "context": "revision_note"}]},
+                         model="gpt-5.6-luna", input_tokens=10, output_tokens=5, cache_read_tokens=0,
+                         cache_write_tokens=0, cost_usd=0.001, latency_s=0.5)
+
+    monkeypatch.setattr(consistency, "call_json", fake_call)
+    v = consistency.verify("capex?", "$2,577 million", "", [("3M_2018_10K", 59, "text")])
+    assert v.flagged and v.answer.startswith("$1,577 million")
+    assert "2,577" not in v.answer and "2,577" in v.warning   # the poisoned value stays out of the answer
+
+
+def test_consistency_unflagged_answer_unchanged(monkeypatch):
+    from fbqa.guards import consistency
+    from fbqa.llm import LLMResult
+    monkeypatch.setattr(consistency, "call_json", lambda *a, **k: LLMResult(
+        data={"reasoning": "", "figure": "x", "values": [], "conflict": False, "preferred_value": ""},
+        model="m", input_tokens=1, output_tokens=1, cache_read_tokens=0, cache_write_tokens=0, cost_usd=0, latency_s=0))
+    v = consistency.verify("q", "$1,577 million", "", [])
+    assert not v.flagged and v.answer == "$1,577 million" and v.warning == ""
+
+
+def test_policy_marks_revision_note_only_figure_unsupported():
+    from fbqa.guards.consistency import UNSUPPORTED, apply_policy
+    ans, warn = apply_policy("$135 million", True, "restructuring costs",
+                             [{"filing": "AES_2022_10K", "page": 132, "value": "$135 million", "context": "revision_note"}], "")
+    assert ans == UNSUPPORTED and "135" not in ans and "135" in warn
+
+
+def test_policy_only_warns_when_no_revision_note():
+    from fbqa.guards.consistency import apply_policy
+    vals = [{"filing": "CORNING_2020_10K", "page": 43, "value": "44 days", "context": "statement_table"},
+            {"filing": "CORNING_2020_10K", "page": 72, "value": "$1,174 million AP", "context": "statement_table"}]
+    ans, warn = apply_policy("63.86 days", True, "DPO", vals, "44 days")
+    assert ans == "63.86 days" and "44 days" in warn
