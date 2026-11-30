@@ -51,6 +51,7 @@ def main() -> None:
                     help="page: give the model the full page of each retrieved chunk")
     ap.add_argument("--route", choices=["none", "llm"], default="none",
                     help="llm: a router model picks the filings to search before retrieval")
+    ap.add_argument("--routes-from", help="reuse router picks saved in this run folder (no new router calls)")
     ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--limit", type=int, help="only the first N questions")
     ap.add_argument("--ids", nargs="*", help="only these financebench_ids")
@@ -69,7 +70,8 @@ def main() -> None:
         cfg = {
             "name": args.name, "pipeline": "naive", "model": args.model, "effort": args.effort,
             "k": args.k, "expand": args.expand, "route": args.route,
-            "router_model": config.ROUTER_MODEL if args.route == "llm" else None, "runs": args.runs, "limit": args.limit, "ids": args.ids,
+            "router_model": config.ROUTER_MODEL if args.route == "llm" else None,
+            "routes_from": args.routes_from, "runs": args.runs, "limit": args.limit, "ids": args.ids,
             "embed_model": config.EMBED_MODEL, "chunk_chars": config.CHUNK_CHARS,
             "chunk_overlap": config.CHUNK_OVERLAP, "judge_model": config.JUDGE_MODEL,
             # A hash of the prompt: if the prompt changes, results are not comparable.
@@ -91,7 +93,14 @@ def main() -> None:
     todo = [q for q in qs if q.id not in retrieved]
     if todo:
         routes = {}
-        if cfg.get("route") == "llm":
+        if cfg.get("routes_from"):
+            # Reused picks keep the router fixed, so a comparison isolates the other change.
+            src = Path(cfg["routes_from"])
+            src = src if src.is_absolute() else config.ROOT / src
+            for r in _read_jsonl(src / "retrieval.jsonl"):
+                if "route" in r:
+                    routes[r["id"]] = {**r["route"], "usage": {}}  # reused: no new cost
+        elif cfg.get("route") == "llm":
             # Router calls go over the network, so they run in parallel.
             def do_route(q):
                 try:

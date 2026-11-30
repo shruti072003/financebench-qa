@@ -67,27 +67,27 @@ question, and cleaner table text from a layout-aware parser.
 
 Answers by `gpt-5.6-luna` (reasoning effort medium), judged by `gpt-5.6-terra`; the router is also
 `gpt-5.6-luna` (effort low). 150 questions. CIs are 95% bootstrap over questions. Each column adds one
-change to the column before it.
+change to the column before it. All columns except the baseline are 1 run.
 
-| Metric | Baseline (3 runs) | + Full pages (1 run) | + Router (1 run) |
-|---|---|---|---|
-| **Accuracy** | 31.8% (24.7-39.1) | 43.3% (35.3-51.3) | **65.3% (58.0-72.7)** |
-| - metrics-generated | 27.3% | 42.0% | 80.0% |
-| - domain-relevant | 28.0% | 34.0% | 52.0% |
-| - novel-generated | 40.0% | 54.0% | 64.0% |
-| Retrieval: evidence page in top-8 | 42.7% | 42.7% | 62.7% |
-| Retrieval: right filing in top-8 | 82.0% | 82.0% | 93.3% |
-| Router picked the labelled filing |  |  | 92.7% |
-| Accuracy when the evidence page was retrieved | 56.8% | 73.4% | 79.8% |
-| Accuracy when the evidence page was missed | 13.2% | 20.9% | 41.1% |
-| Refusals (every question is answerable) | 59.8% | 46.0% | 20.7% |
-| Citation precision | 39.2% (31.3-47.4) | 39.9% (32.0-47.9) | 52.1% (45.0-59.3) |
-| Citation recall | 32.6% | 35.3% | 56.7% |
-| Judge agreement with the numeric check | 99.4% (n=156) | 98.1% (n=52) | 96.2% (n=52) |
-| Mean input tokens (answer) | 2,397 | 6,312 | 5,674 |
-| Cost per question (router + answer) | $0.0004 | $0.0015 | $0.0018 |
-| Answer latency p50 / p95 | 2.1 s / 3.9 s | 2.2 s / 4.4 s | 3.1 s / 7.9 s |
-| Router latency p50 |  |  | 1.7 s |
+| Metric | Baseline (3 runs) | + Full pages | + Router | + 16 chunks (k=16) |
+|---|---|---|---|---|
+| **Accuracy** | 31.8% (24.7-39.1) | 43.3% (35.3-51.3) | 65.3% (58.0-72.7) | 70.7% (63.3-78.0) |
+| - metrics-generated | 27.3% | 42.0% | 80.0% | 86.0% |
+| - domain-relevant | 28.0% | 34.0% | 52.0% | 58.0% |
+| - novel-generated | 40.0% | 54.0% | 64.0% | 68.0% |
+| Retrieval: evidence page in top-k | 42.7% | 42.7% | 62.7% | 69.3% |
+| Retrieval: right filing in top-k | 82.0% | 82.0% | 93.3% | 93.3% |
+| Router picked the labelled filing |  |  | 92.7% | 92.7% (same picks) |
+| Accuracy when the evidence page was retrieved | 56.8% | 73.4% | 79.8% | 83.7% |
+| Accuracy when the evidence page was missed | 13.2% | 20.9% | 41.1% | 41.3% |
+| Refusals (every question is answerable) | 59.8% | 46.0% | 20.7% | 17.3% |
+| Citation precision | 39.2% (31.3-47.4) | 39.9% (32.0-47.9) | 52.1% (45.0-59.3) | 55.3% (48.4-62.2) |
+| Citation recall | 32.6% | 35.3% | 56.7% | 63.7% |
+| Judge agreement with the numeric check | 99.4% (n=156) | 98.1% (n=52) | 96.2% (n=52) | 96.2% (n=52) |
+| Mean input tokens (answer) | 2,397 | 6,312 | 5,674 | 10,411 |
+| Cost per question (router + answer) | $0.0004 | $0.0015 | $0.0018 | $0.0028 |
+| Answer latency p50 / p95 | 2.1 s / 3.9 s | 2.2 s / 4.4 s | 3.1 s / 7.9 s | 2.6 s / 5.6 s |
+| Router latency p50 |  |  | 1.7 s | 1.7 s |
 
 Change from each step, with a paired bootstrap CI (both systems answer the same questions, so
 question difficulty cancels out and the CI of the difference is narrower than two separate CIs):
@@ -96,6 +96,7 @@ question difficulty cancels out and the CI of the difference is narrower than tw
 |---|---|---|---|---|---|
 | + Full pages (vs baseline) | **+11.6 pts** (+6.2 to +17.1) | -13.8 pts (-19.8 to -8.0) | -0.7 pts (-4.6 to +3.1) | +2.8 pts (-0.4 to +6.3) | 22 / 3 |
 | + Router (vs full pages) | **+22.0 pts** (+14.0 to +30.7) | -25.3 pts (-32.7 to -18.0) | +13.4 pts (+6.9 to +20.2) | +21.3 pts (+15.3 to +27.7) | 41 / 8 |
+| + k=16 (vs k=8, same router picks) | +5.3 pts (+0.0 to +10.7) | -3.3 pts (-8.0 to +1.3) | +3.8 pts (+0.4 to +7.4) | +7.0 pts (+3.0 to +11.7) | 12 / 4 |
 
 What each step is:
 - **Baseline:** dense top-8 chunks over all 84 filings, one LLM call.
@@ -105,6 +106,10 @@ What each step is:
   (company, type, period) and picks the filings to search (always 1 in practice). Search then runs
   only inside them. Evidence-page recall rises from 42.7% to 62.7%, close to the 67.3% upper bound
   measured with the true filing name. End-to-end latency rises by about the router's 1.7 s.
+- **k=16:** the 16 best chunks instead of 8 (11-13 distinct full pages), with the router picks
+  reused from the previous run, so only k changes. The accuracy gain is borderline: the lower end
+  of its CI is 0. Citation recall improves clearly. It costs $0.001 more per question and does not
+  add latency, so it is the new default; treat the accuracy gain as likely, not proven.
 
 Run-to-run stability (baseline): the three runs scored within 1.3 points of each other, and only
 6 of 150 questions changed outcome. So one run is enough to screen a change; final numbers use 3.
