@@ -28,7 +28,7 @@ docker compose up -d --wait                     # Postgres 17 + pgvector on port
 uv run python -m fbqa.data download             # questions + 84 PDFs (158 MB)
 uv run python -m fbqa.ingest.build_index        # parse, chunk, embed (about 25 min on an M4)
 uv run python -m fbqa.evals.retrieval_eval      # free: retrieval recall@k
-cp .env.example .env                            # add ANTHROPIC_API_KEY
+export OPENAI_API_KEY=...                        # or put it in .env (see .env.example)
 uv run python -m fbqa.evals.run --name naive --limit 5   # smoke test (a few cents)
 uv run python -m fbqa.evals.run --name naive --runs 3    # full eval
 uv run pytest                                   # unit tests, no network
@@ -38,9 +38,12 @@ uv run pytest                                   # unit tests, no network
 
 ```
 PDF ─► PyMuPDF text per page ─► 1,000-char chunks (never cross a page) ─► bge-base embeddings ─► Postgres/pgvector
-question ─► embed ─► top-8 chunks by cosine similarity ─► Claude (JSON: answer, reasoning, cited excerpt ids, answerable)
+question ─► embed ─► top-8 chunks by cosine similarity ─► LLM (JSON: answer, reasoning, cited excerpt ids, answerable)
          ─► scorer: ±1% code check for number answers, LLM judge for sentence answers, citation precision vs evidence pages
 ```
+
+Models are chosen by name (`--model gpt-5.6-luna`, `--model claude-haiku-5-5`); the provider follows from the name.
+Defaults: `gpt-5.6-luna` answers, `gpt-5.6-terra` judges (a different, stronger model than the one it grades).
 
 ## Layout
 
@@ -50,6 +53,7 @@ question ─► embed ─► top-8 chunks by cosine similarity ─► Claude (JS
 | `src/fbqa/ingest/` | PDF to page-tagged chunks, build the index |
 | `src/fbqa/retrieval/` | Embeddings and search |
 | `src/fbqa/agent/` | Answer generation (baseline: one retrieval + one call) |
+| `src/fbqa/llm.py`, `src/fbqa/providers/` | One `call_json` interface over OpenAI and Anthropic: JSON output, tokens, cost, latency |
 | `src/fbqa/evals/` | Runner, scorer, ±1% numeric check, LLM judge, bootstrap CIs |
 | `src/fbqa/guards/`, `distill/`, `monitor/` | Planned: injection defenses, distillation, monitoring |
 | `runs/` | One folder per eval run (git-ignored) |

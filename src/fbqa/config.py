@@ -28,20 +28,30 @@ CHUNK_CHARS = int(os.getenv("CHUNK_CHARS", "1000"))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "150"))
 TOP_K = int(os.getenv("TOP_K", "8"))
 
-# Models
-ANSWER_MODEL = os.getenv("ANSWER_MODEL", "claude-sonnet-5-5")
-JUDGE_MODEL = os.getenv("JUDGE_MODEL", "claude-opus-5-5")
+# Models. The provider is chosen from the model name: "gpt-..." -> OpenAI, "claude-..." -> Anthropic.
+ANSWER_MODEL = os.getenv("ANSWER_MODEL", "gpt-5.6-luna")
+JUDGE_MODEL = os.getenv("JUDGE_MODEL", "gpt-5.6-terra")
 ANSWER_EFFORT = os.getenv("ANSWER_EFFORT", "medium")
 JUDGE_EFFORT = os.getenv("JUDGE_EFFORT", "medium")
 
-# USD per 1M tokens (input, output). Source: Anthropic price list, cached 2026-11-03.
-# Haiku 5.5 prices are for prompts up to 100K tokens; our prompts stay far below that.
+# USD per 1M tokens: input, cached input, output. Standard tier, short context.
+# OpenAI: developers.openai.com/api/docs/pricing, read 2026-11-29.
+# Anthropic: Anthropic price list, cached 2026-11-03 (cached input = 0.1 x input).
 PRICES = {
-    "claude-opus-5-5": (4.00, 20.00),
-    "claude-sonnet-5-5": (2.00, 10.00),
-    "claude-haiku-5-5": (0.10, 0.50),
+    "gpt-5.6-luna": (0.20, 0.02, 1.20),
+    "gpt-5.6-terra": (2.00, 0.20, 12.00),
+    "gpt-5.6-sol": (4.00, 0.40, 20.00),
+    "gpt-5.5": (5.00, 0.50, 30.00),
+    "gpt-5.4": (2.50, 0.25, 15.00),
+    "gpt-5.4-mini": (0.75, 0.075, 4.50),
+    "gpt-5.4-nano": (0.20, 0.02, 1.25),
+    "gpt-5-mini": (0.25, 0.025, 2.00),
+    "gpt-5-nano": (0.05, 0.005, 0.40),
+    "claude-opus-5-5": (4.00, 0.40, 20.00),
+    "claude-sonnet-5-5": (2.00, 0.20, 10.00),
+    "claude-haiku-5-5": (0.10, 0.01, 0.50),
 }
-# Models that accept the server-side refusal fallback. Haiku 5.5 has none.
+# Claude models that accept the server-side refusal fallback. Haiku 5.5 has none.
 FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5"}
 
 NUMERIC_TOLERANCE = 0.01  # ±1% relative error counts as correct

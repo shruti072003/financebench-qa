@@ -13,6 +13,7 @@ dependencies = [
     "pydantic>=2",
     "python-dotenv",
     "tqdm",
+    "openai>=3.60.0",
 ]
 
 [dependency-groups]
