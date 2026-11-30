@@ -83,7 +83,7 @@ disagreements that found this are in the run folder.
 ## What failed and why
 
 **1. The main failure is refusal, not hallucination.** In the baseline, the model refuses 60% of the time. When it does answer,
-it is right 76% of the time. It refuses far more when the evidence page was not retrieved (76%) than when it was (38%).
+it is right 78% of the time. It refuses far more when the evidence page was not retrieved (76%) than when it was (38%).
 So the model is grounded: it says "missing" instead of guessing from memory.
 
 **2. Retrieval returns part of a page, and the answer needs the whole page.** In run 0, 24 answers were refusals
@@ -93,11 +93,11 @@ another chunk of the same page. 13 of these 24 questions also needed a second pa
 plus the cash flow statement), and only one was retrieved.
 
 **3. The evidence-page metric is strict.** When the evidence page was missed, the model still answered 62 times
-and was right in half of them. Filings repeat numbers (the statements, MD&A, the next year's 10-K), so a correct
+and was right in 55% of them. Filings repeat numbers (the statements, MD&A, the next year's 10-K), so a correct
 number can come from a page that FinanceBench did not label. Retrieval recall and citation precision are therefore
 lower bounds.
 
-**4. The judge looks reliable on the easy case.** On number answers it agrees with the ±1% code check 98.7% of the time.
+**4. The judge looks reliable on the easy case.** On number answers it agrees with the numeric code check 99.4% of the time (baseline, n=156).
 This does not yet show that it is reliable on sentence answers; that needs hand labels.
 
 **5. Router misses (11 of 150).** Seven are an annual 10-K versus the Q4 earnings release of the
