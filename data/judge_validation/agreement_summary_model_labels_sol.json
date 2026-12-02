@@ -1,0 +1,72 @@
+{
+  "n_labelled": 100,
+  "n_used": 100,
+  "n_unsure": 0,
+  "kappa": 0.9199999999999999,
+  "kappa_ci": [
+    0.8387096774193549,
+    0.98
+  ],
+  "raw_agreement": 0.96,
+  "pool_weighted_agreement": 0.9858392336526447,
+  "confusion": {
+    "judge_correct_human_correct": 50,
+    "judge_correct_human_incorrect": 0,
+    "judge_incorrect_human_correct": 4,
+    "judge_incorrect_human_incorrect": 46
+  },
+  "judge_precision_correct": 1.0,
+  "judge_recall_correct": 0.9259259259259259,
+  "agreement_by_stratum": {
+    "correct|answered": {
+      "n": 44,
+      "agreement": 1.0,
+      "pool_size": 331
+    },
+    "incorrect|answered": {
+      "n": 42,
+      "agreement": 0.9047619047619048,
+      "pool_size": 102
+    },
+    "correct|refused": {
+      "n": 6,
+      "agreement": 1.0,
+      "pool_size": 7
+    },
+    "incorrect|refused": {
+      "n": 8,
+      "agreement": 1.0,
+      "pool_size": 246
+    }
+  },
+  "p_human_correct_by_stratum": {
+    "correct|answered": 1.0,
+    "incorrect|answered": 0.09523809523809523,
+    "correct|refused": 1.0,
+    "incorrect|refused": 0.0
+  },
+  "median_seconds_per_item": 1.6,
+  "corrected_accuracy": {
+    "baseline": {
+      "judge_based": 0.31777777777777777,
+      "corrected": 0.32476190476190475
+    },
+    "page-expand": {
+      "judge_based": 0.43333333333333335,
+      "corrected": 0.4422222222222222
+    },
+    "route-page": {
+      "judge_based": 0.6533333333333333,
+      "corrected": 0.6653968253968253
+    },
+    "route-page-k16": {
+      "judge_based": 0.7066666666666667,
+      "corrected": 0.7161904761904762
+    },
+    "agent": {
+      "judge_based": 0.8333333333333334,
+      "corrected": 0.8466666666666667
+    }
+  },
+  "rater": "gpt-5.6-sol (second model, not a human)"
+}

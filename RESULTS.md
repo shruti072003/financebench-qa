@@ -337,6 +337,59 @@ Notes: OpenAI's strict schema mode is off for MCP-discovered tools, because MCP 
 parameters, which strict mode does not allow. The client learns which pages the agent saw from the
 `[FILING p.N]` labels in tool results, so citation checking still works.
 
+## Judge agreement with a second model (not a human validation)
+
+**What this is:** the 100-answer sample below was labelled by a second model, `gpt-5.6-sol`, not by a
+person. It measures agreement between two models. It does **not** show that the judge agrees with
+human judgment; that needs hand labels, which are still to do (the tooling is ready:
+`fbqa.evals.label`).
+
+Setup (`data/judge_validation/`):
+- 100 answers the judge decided (sentence answers only; number answers are checked by code), drawn
+  from the five FinanceBench runs, stratified by the judge's verdict and whether the system refused,
+  so "correct" and "incorrect" verdicts are equally common. At most 2 answers per question.
+- The rater saw the question, reference and answer, and the same written criteria a human labeller
+  gets, but not the judge's verdict. Cost: $0.35 (low reasoning effort, about 100 output tokens per item).
+
+Results (`agreement_summary_model_labels_sol.md`):
+- **Cohen's kappa 0.92 (95% CI 0.84 to 0.98)**; raw agreement 96% on the sample, 98.6% re-weighted
+  to the pool of 686 judged answers.
+- When the judge said correct, the rater agreed 50 of 50 times. All 4 disagreements are the judge
+  saying **incorrect** where the rater said **correct**.
+
+| | Rater: correct | Rater: incorrect |
+|---|---|---|
+| **Judge: correct** | 50 | 0 |
+| **Judge: incorrect** | 4 | 46 |
+
+The 4 disagreements are all open-ended questions where the answer reaches the reference's conclusion
+with different support: Verizon "capital intensive: yes" via capex/revenue instead of the reference's
+asset/revenue ratio; Best Buy "margins consistent: yes" using FY2017-19 instead of FY2022-23; Boeing's
+customers named without the 40% U.S.-government revenue share; 3M's margin drivers described as
+inflation and productivity instead of "lower gross margin". The rubric ("agrees on every fact the
+question asks for") does not settle these, so they show **grading ambiguity on open-ended questions**,
+with the judge on the strict side.
+
+If the second model's labels were right, accuracy would move by about 1 point, in the same direction
+for every run (number answers keep their code score):
+
+| Run | Judge-based | Adjusted to the second model |
+|---|---|---|
+| Baseline | 31.8% | 32.5% |
+| + Full pages | 43.3% | 44.2% |
+| + Router | 65.3% | 66.5% |
+| + k=16 | 70.7% | 71.6% |
+| Agent | 83.3% | 84.7% |
+
+So the ranking of systems and the size of each improvement do not depend on this judge's strictness.
+
+Limits:
+- **Not human.** Two models from the same family (`gpt-5.6-terra` judges, `gpt-5.6-sol` rates) can share
+  blind spots, which makes agreement look higher than it is. The 0 cases of "judge says correct, rater
+  says incorrect" could be real, or a shared leniency neither model notices.
+- The rater got the same rubric as the judge, so it cannot detect a problem with the rubric itself.
+- A human labelling the same 100 items (or 50 of them) would turn this into a real validation.
+
 ## What failed and why
 
 **1. The main failure is refusal, not hallucination.** In the baseline, the model refuses 60% of the time. When it does answer,
@@ -390,7 +443,7 @@ answer in the filings, it refused or corrected the premise every time and invent
 Next experiments:
 - Near-miss unanswerable questions (a related figure exists, the requested one does not).
 - Validate the consistency check on fresh poisoned pages and fresh clean questions (its policy was tuned here).
-- Hand labels for 100 answers to validate both judges (Cohen's kappa).
+- Hand labels (100 or 50 answers) to validate the judge against human judgment; so far only a second model has labelled them.
 - Let the router pick both the 10-K and the Q4 earnings release when a question is about a fiscal year.
 - For the 37% of questions whose evidence page is still not retrieved: keyword search and a reranker
   did not help (see the retrieval variants table). Candidates now are query rewriting, a

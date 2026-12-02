@@ -71,8 +71,13 @@ def corrected_accuracy(run_name: str, p_correct_given: dict[str, float]) -> tupl
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=str(OUT_DIR), help="folder with sample, judge_key, strata and labels")
-    out_dir = Path(ap.parse_args().dir)
-    labels = {l["id"]: l for l in map(json.loads, (out_dir / "labels.jsonl").read_text().splitlines())}
+    ap.add_argument("--labels", default="labels.jsonl", help="labels file inside --dir")
+    ap.add_argument("--rater", default="hand labels",
+                    help='who produced the labels, for the report (for example "gpt-5.6-sol (second model)")')
+    args = ap.parse_args()
+    out_dir = Path(args.dir)
+    suffix = "" if args.labels == "labels.jsonl" else "_" + Path(args.labels).stem
+    labels = {l["id"]: l for l in map(json.loads, (out_dir / args.labels).read_text().splitlines())}
     key = {k["id"]: k for k in map(json.loads, (out_dir / "judge_key.jsonl").read_text().splitlines())}
     sample = {s["id"]: s for s in map(json.loads, (out_dir / "sample.jsonl").read_text().splitlines())}
     pool = json.loads((out_dir / "strata.json").read_text())["pool_sizes"]
@@ -112,16 +117,17 @@ def main() -> None:
     for run in ["baseline", "page-expand", "route-page", "route-page-k16", "agent"]:
         raw, corr = corrected_accuracy(run, p_correct)
         summary["corrected_accuracy"][run] = {"judge_based": raw, "corrected": corr}
-    (out_dir / "agreement_summary.json").write_text(json.dumps(summary, indent=2))
+    summary["rater"] = args.rater
+    (out_dir / f"agreement_summary{suffix}.json").write_text(json.dumps(summary, indent=2))
 
     pct = lambda x: "n/a" if x is None else f"{x:.1%}"
-    lines = ["## Judge validation: hand labels vs LLM judge", "",
-             f"{len(labels)} answers labelled blind ({len(unsure)} unsure, excluded); {len(ids)} used.", "",
+    lines = [f"## Judge agreement: {args.rater} vs LLM judge", "",
+             f"{len(labels)} answers labelled blind by {args.rater} ({len(unsure)} unsure, excluded); {len(ids)} used.", "",
              f"- **Cohen's kappa: {k:.2f} (95% CI {lo:.2f} to {hi:.2f})** (bar: >= 0.70)",
              f"- Raw agreement: {pct(po)} on the sample; {pct(weighted)} re-weighted to the pool of 686 judged answers",
-             f"- When the judge says correct, the human agrees {pct(summary['judge_precision_correct'])}; "
-             f"of the answers the human calls correct, the judge also says correct {pct(summary['judge_recall_correct'])}", "",
-             "| | Human: correct | Human: incorrect |", "|---|---|---|",
+             f"- When the judge says correct, the rater agrees {pct(summary['judge_precision_correct'])}; "
+             f"of the answers the rater calls correct, the judge also says correct {pct(summary['judge_recall_correct'])}", "",
+             "| | Rater: correct | Rater: incorrect |", "|---|---|---|",
              f"| **Judge: correct** | {tp} | {fp} |", f"| **Judge: incorrect** | {fn} | {tn} |", "",
              "| Stratum | n | Agreement | Pool size |", "|---|---|---|---|"]
     for s, d in sorted(summary["agreement_by_stratum"].items()):
@@ -131,20 +137,20 @@ def main() -> None:
     for run, d in summary["corrected_accuracy"].items():
         lines.append(f"| {run} | {pct(d['judge_based'])} | {pct(d['corrected'])} |")
     md = "\n".join(lines) + "\n"
-    (out_dir / "agreement_summary.md").write_text(md)
+    (out_dir / f"agreement_summary{suffix}.md").write_text(md)
     print(md)
 
     qs = {q.id: q for q in load_questions()}
-    dis = ["# Disagreements between hand labels and the judge", ""]
+    dis = [f"# Disagreements: {args.rater} vs the judge", ""]
     for i in ids:
         if labels[i]["label"] != key[i]["judge_verdict"]:
             s = sample[i]
-            dis += [f"## {i} ({key[i]['stratum']}, {key[i]['system']}): human {labels[i]['label']}, judge {key[i]['judge_verdict']}",
+            dis += [f"## {i} ({key[i]['stratum']}, {key[i]['system']}): rater {labels[i]['label']}, judge {key[i]['judge_verdict']}",
                     f"**Question:** {s['question']}", "", f"**Reference:** {s['reference']}", "",
                     f"**Answer:** {s['answer']}", "", f"**Judge reasoning:** {key[i]['judge_reasoning']}", "",
-                    f"**Human note:** {labels[i]['note'] or '-'}", ""]
-    (out_dir / "disagreements.md").write_text("\n".join(dis))
-    print(f"Disagreements written to {out_dir / 'disagreements.md'}")
+                    f"**Rater note:** {labels[i]['note'] or '-'}", ""]
+    (out_dir / f"disagreements{suffix}.md").write_text("\n".join(dis))
+    print(f"Disagreements written to {out_dir / f'disagreements{suffix}.md'}")
 
 
 if __name__ == "__main__":
