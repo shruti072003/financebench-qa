@@ -9,6 +9,8 @@ and latency, each with a confidence interval, and how each design change moves t
 
 Results are in [RESULTS.md](RESULTS.md).
 
+![The web app: live agent steps, an answer with a page citation, and the cited page with the figure highlighted](docs/ui-answer.png)
+
 ## Data
 
 - [FinanceBench](https://huggingface.co/datasets/PatronusAI/financebench) open sample:
@@ -56,6 +58,23 @@ question ─► embed ─► top-8 chunks by cosine similarity ─► LLM (JSON:
 Models are chosen by name (`--model gpt-5.6-luna`, `--model claude-haiku-5-5`); the provider follows from the name.
 Defaults: `gpt-5.6-luna` answers, `gpt-5.6-terra` judges (a different, stronger model than the one it grades).
 
+## Web app and deployment
+
+`src/fbqa/api/app.py` (FastAPI) streams the agent's steps to the browser as server-sent events and
+returns the answer with page citations, after the output filter and (optionally) the consistency
+check. `web/` is the page (TypeScript + React, Vite): live steps, citation chips that open the cited
+page with the answer's numbers highlighted, and the consistency warning when there is one.
+
+```bash
+uv run uvicorn fbqa.api.app:app --port 8000      # API (serves web/dist if built)
+cd web && npm install && npm run dev               # page with hot reload on :5173 (proxies /api)
+```
+
+Guardrails for a public demo: optional access code, per-visitor rate limit, daily spending cap,
+input limits, a cap on concurrent agent runs, and no logging of question text by default.
+Production: `docker-compose.prod.yml` (Caddy with automatic HTTPS → app → Postgres restored from a
+dump, so no re-indexing). See [deploy/README.md](deploy/README.md).
+
 ## MCP server
 
 The agent's tools are also an MCP server (`src/fbqa/mcp_server.py`, official `mcp` SDK 2.x, stdio):
@@ -77,6 +96,8 @@ uv run python -m fbqa.evals.run --name agent-mcp --pipeline agent --mcp   # the 
 | `src/fbqa/ingest/` | PDF to page-tagged chunks, build the index |
 | `src/fbqa/retrieval/` | Embeddings, search (optionally inside chosen filings), full-page expansion, LLM router |
 | `src/fbqa/agent/` | `naive.py`: one retrieval + one call. `tools.py` + `harness.py`: tool-using agent (search, get_page, calculate, final_answer) with step, tool and time budgets |
+| `src/fbqa/api/`, `web/` | FastAPI app (streaming) and the TypeScript/React page |
+| `Dockerfile`, `docker-compose.prod.yml`, `deploy/` | Container image and production stack (Caddy, app, Postgres) |
 | `src/fbqa/mcp_server.py`, `src/fbqa/agent/mcp_bridge.py` | MCP server for the tools; client bridge that lets the agent discover and call them over MCP |
 | `src/fbqa/llm.py`, `src/fbqa/providers/` | One `call_json` interface over OpenAI and Anthropic: JSON output, tokens, cost, latency |
 | `src/fbqa/evals/` | Runner, scorer, ±1% numeric check, LLM judge, bootstrap CIs |

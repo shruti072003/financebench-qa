@@ -84,9 +84,11 @@ def _wrap(name: str, text: str) -> str:
     return f'<tool_result tool="{name}">\n{text}\n</tool_result>'
 
 
-def run_agent(question: str, cfg: AgentConfig | None = None, client=None, mcp=None) -> AgentAnswer:
+def run_agent(question: str, cfg: AgentConfig | None = None, client=None, mcp=None, on_step=None) -> AgentAnswer:
     """mcp: an MCPToolBridge. When given, the research tools are discovered from and called on an
-    MCP server; only final_answer stays local (it is the harness's own output channel)."""
+    MCP server; only final_answer stays local (it is the harness's own output channel).
+    on_step: optional callback, called with each step's trace entry (used by the web API to
+    stream progress); errors in the callback never stop the agent."""
     cfg = cfg or AgentConfig()
     client = client or openai_api.client()
     _, cat = catalog()
@@ -167,6 +169,11 @@ def run_agent(question: str, cfg: AgentConfig | None = None, client=None, mcp=No
             # Every function call needs an output item, or the next request is rejected.
             output = result if cfg.defense == "none" else _wrap(c.name, result)
             items.append({"type": "function_call_output", "call_id": c.call_id, "output": output})
+        if on_step is not None:
+            try:
+                on_step(trace[-1])
+            except Exception:
+                pass
         if final is not None:
             break
 

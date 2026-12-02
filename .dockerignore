@@ -1,0 +1,10 @@
+.venv
+.git
+.env
+data/
+runs/
+web/node_modules
+web/dist
+docs/
+tests/
+**/__pycache__

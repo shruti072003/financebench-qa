@@ -9,12 +9,15 @@ dependencies = [
     "psycopg[binary]",
     "pgvector",
     "sentence-transformers",
+    "torch",  # direct, so the Linux CPU-only source below applies
     "numpy",
     "pydantic>=2",
     "python-dotenv",
     "tqdm",
     "openai>=3.60.0",
     "mcp>=2.3.0",
+    "fastapi>=0.165.0",
+    "uvicorn>=0.55.0",
 ]
 
 [dependency-groups]
@@ -29,3 +32,13 @@ packages = ["src/fbqa"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# Linux (the Docker image) uses CPU-only PyTorch: the default Linux wheel bundles CUDA (gigabytes).
+# macOS keeps the normal wheel, which supports the Mac GPU (MPS).
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

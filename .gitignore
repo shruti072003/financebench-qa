@@ -7,3 +7,6 @@ data/pdfs/
 runs/*
 !runs/.gitkeep
 .pytest_cache/
+web/node_modules/
+web/dist/
+data/db.dump
